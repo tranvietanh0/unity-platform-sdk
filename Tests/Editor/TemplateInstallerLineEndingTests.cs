@@ -112,6 +112,51 @@ namespace VanhTran.PlatformSdk.Tests
         }
 
         [Test]
+        public void UnchangedWithMatchingStoredHash_DoesNotWriteTheHashFile()
+        {
+            // Every build runs the installer; a no-op must not touch a read-only/locked hash file.
+            WriteSource(Lf);
+            WebTemplateInstaller.Install(_folder, _source, false);
+            var hashPath = Path.Combine(_folder, ".psdk-installed-hash");
+            var mtime = new System.DateTime(2020, 1, 1, 0, 0, 0, System.DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(hashPath, mtime);
+            File.SetAttributes(hashPath, FileAttributes.ReadOnly);
+            try
+            {
+                Assert.AreEqual(TemplateInstallResult.Unchanged, WebTemplateInstaller.Install(_folder, _source, false));
+                Assert.AreEqual(mtime, File.GetLastWriteTimeUtc(hashPath), "hash file was rewritten on a no-op");
+            }
+            finally
+            {
+                File.SetAttributes(hashPath, FileAttributes.Normal);
+            }
+        }
+
+        [Test]
+        public void LegacyLfHash_WithCrlfCopyOnDisk_Updates()
+        {
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(Installed, ToCrlf(Lf));
+            File.WriteAllText(Path.Combine(_folder, ".psdk-installed-hash"), LegacyHash(Lf));
+            WriteSource(Lf.Replace("v1", "v2"));
+            Assert.AreEqual(TemplateInstallResult.Updated, WebTemplateInstaller.Install(_folder, _source, false));
+            Assert.AreEqual(Lf.Replace("v1", "v2"), File.ReadAllText(Installed));
+        }
+
+        [Test]
+        public void LegacyHash_WithARealEdit_IsKept()
+        {
+            Directory.CreateDirectory(_folder);
+            var edited = ToCrlf(Lf.Replace("v1", "my own edit"));
+            File.WriteAllText(Installed, edited);
+            File.WriteAllText(Path.Combine(_folder, ".psdk-installed-hash"), LegacyHash(ToCrlf(Lf)));
+            WriteSource(Lf.Replace("v1", "v2"));
+            LogAssert.Expect(UnityEngine.LogType.Warning, new Regex("local edits"));
+            Assert.AreEqual(TemplateInstallResult.KeptLocalEdits, WebTemplateInstaller.Install(_folder, _source, false));
+            Assert.AreEqual(edited, File.ReadAllText(Installed), "the edited copy is untouched");
+        }
+
+        [Test]
         public void Utf8Bom_IsNotAnEdit()
         {
             WriteSource(Lf);

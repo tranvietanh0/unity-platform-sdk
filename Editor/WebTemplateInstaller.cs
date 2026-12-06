@@ -59,7 +59,14 @@ namespace VanhTran.PlatformSdk.Editor
             var existing = NormalizeLineEndings(existingRaw);
             if (existing == source)
             {
-                File.WriteAllText(hashPath, Hash(existing)); // equal to the shipped copy, so known unmodified: record it for the next update
+                // Equal to the shipped copy, so known unmodified: record it for the next update. Runs on every build,
+                // so write only when the record is missing or stale (a read-only/locked hash file must not fail a no-op).
+                var hash = Hash(existing);
+                if (!File.Exists(hashPath) || File.ReadAllText(hashPath).Trim() != hash)
+                {
+                    File.WriteAllText(hashPath, hash);
+                }
+
                 return TemplateInstallResult.Unchanged;
             }
 

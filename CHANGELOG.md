@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Fix: the WebGL template installer rewrote `.psdk-installed-hash` on every build when the installed copy was unchanged, so a read-only or locked hash file failed a no-op build. It now writes the hash only when it is missing or differs.
+
 ## 0.2.1
 
 - Fix: the installed `Assets/WebGLTemplates/PlatformSdk/index.html` was reported as "has local edits" (and never updated) when it differed from the packaged template only by line endings, which git `autocrlf` on Windows causes on either side. The installer now compares and hashes LF-normalized text, writes the copy as LF, accepts a stored hash written by 0.2.0 in any line-ending form, and records the hash when the copy already equals the packaged template. A real edit is still kept, with the warning.
