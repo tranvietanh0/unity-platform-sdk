@@ -6,8 +6,18 @@ namespace VanhTran.PlatformSdk
     {
         static Action<bool> s_pauseChanged;
         static Action<bool> s_muteChanged;
-        static readonly SourceMix s_pause = new SourceMix { Changed = v => s_pauseChanged?.Invoke(v) };
+        static readonly SourceMix s_pause = new SourceMix { Changed = OnPauseMixChanged };
         static readonly SourceMix s_mute = new SourceMix { Changed = v => s_muteChanged?.Invoke(v) };
+
+        static void OnPauseMixChanged(bool paused)
+        {
+            s_pauseChanged?.Invoke(paused);
+            if (!paused)
+            {
+                s_deferredAdPause.End();
+                s_deferredAdPause = default;
+            }
+        }
 
         /// <summary>
         /// Raised on the main thread when the game should pause (ad running, tab hidden, portal pause). Ref-counted:

@@ -23,9 +23,9 @@
     function request(type) {
       return new Promise(function (resolve) {
         var started = false;
-        function done(result) { if (started) ctx.emit('mute', false); resolve(result); }
+        function done(result) { if (started) ctx.emit('mute', false, 'ad'); resolve(result); }
         sdk().ad.requestAd(type, {
-          adStarted: function () { started = true; ctx.emit('mute', true); },
+          adStarted: function () { started = true; ctx.emit('mute', true, 'ad'); },
           adFinished: function () { done({ outcome: 'shown' }); },
           adError: function (err) { ctx.log.warn('[PSDK] CrazyGames ad error', err); done({ outcome: 'notShown', reason: errorReason(err) }); }
         });

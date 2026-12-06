@@ -83,7 +83,7 @@ Portal facts live in `Web~/portals.json` (single source of truth for the package
 
 1. Open `Tools/Platform SDK/Select Settings`: enable portals, set `gameId` where required.
 2. Optional, opt-in: `Tools/Platform SDK/Apply H5 Release Preset` (IL2CPP, Disk Size LTO, High stripping,
-   no exceptions, data caching, hashed file names, compression Disabled, no development build).
+   explicitly thrown exceptions only, data caching, hashed file names, compression Disabled, no development build).
 3. `Tools/Platform SDK/Build & Package All` (or `Package Only (last build)`).
 
 Output in `dist/`: `dist/<portal>/` (index.html, `Build/`, `psdk-core.js`, `adapter-<portal>.js`) and
@@ -128,10 +128,11 @@ from a package path) and refreshed whenever the packaged copy changes.
 
 Core defaults: localStorage storage (debounced, flushed on `pagehide` and when the tab hides), ads resolve
 `false`, `visibilitychange` emits `pause`, minimum interstitial interval, ad hold limits (75 s interstitial, 180 s rewarded, plus a C# ceiling of 90 s / 200 s that always restores `Time.timeScale`, audio and pause) so a
-portal SDK that never answers cannot freeze the game, ref-counted pause/mute (tab, portal, ad) with replay to late subscribers,
-an init timeout that degrades (logged, no features reported) and still attaches the portal when its SDK answers late. For cloud-save portals
-(crazygames, yandex, playgama) writes made while the portal is late are buffered in memory, never sent to localStorage, and merged into the
-portal store when it answers.
+portal SDK that never answers cannot freeze the game, ref-counted pause/mute over three separate sources (ad, platform, tab) with replay to late subscribers,
+an init timeout that degrades (logged, no features reported) and still attaches the portal for ads and lifecycle when its SDK answers late.
+Cloud-save portals (crazygames, yandex, playgama): init waits for the portal store (`cloudStorageTimeoutMs`, default 15 s) and the game never reads
+from an empty buffer. If the store times out, rejects, or the adapter attaches only after its init timeout, the whole session runs on persisted
+localStorage (logged as an error, `Platform.Info.StorageBackend == Local`) and the portal store is never merged into later.
 Add a portal by adding an entry to `portals.json`, an adapter file, and a node test.
 
 ## Tests

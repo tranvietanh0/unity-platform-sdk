@@ -60,6 +60,7 @@ namespace VanhTran.PlatformSdk
         public string language;
         public bool mobile;
         public bool degraded;
+        public string storageBackend;
         public string error;
     }
 
@@ -90,7 +91,8 @@ namespace VanhTran.PlatformSdk
 
         public static PlatformInfo ToInfo(InfoDto dto)
         {
-            return new PlatformInfo(dto.id, ParseFeatures(dto.features), dto.language ?? "en", dto.mobile, false);
+            return new PlatformInfo(dto.id, ParseFeatures(dto.features), dto.language ?? "en", dto.mobile, false,
+                string.Equals(dto.storageBackend, "portal", StringComparison.OrdinalIgnoreCase) ? StorageBackend.Portal : StorageBackend.Local);
         }
     }
 }

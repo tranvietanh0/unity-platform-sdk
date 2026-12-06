@@ -6,7 +6,7 @@
   var Storage = (typeof module !== 'undefined' && module.exports && typeof require === 'function') ? require('./psdk-storage.js') : root.PsdkStorage;
   var DEFAULTS = {
     portal: 'none', gameId: '', sdkUrl: '', minInterstitialSeconds: 30, flushDelayMs: 1000, storagePrefix: 'psdk:',
-    scriptTimeoutMs: 8000, initTimeoutMs: 8000, storageTimeoutMs: 8000, adHoldInterstitialMs: 75000, adHoldRewardedMs: 180000, debug: false
+    scriptTimeoutMs: 30000, initTimeoutMs: 8000, cloudStorageTimeoutMs: 15000, adHoldInterstitialMs: 75000, adHoldRewardedMs: 180000, debug: false
   };
   var MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i;
 
@@ -22,7 +22,7 @@
     var sources = { pause: {}, mute: {} }, state = { pause: null, mute: null };
 
     function broadcast(name, value) { listeners.forEach(function (fn) { try { fn(name, value); } catch (e) { log.error('[PSDK] event listener failed', e); } }); }
-    // pause/mute are ref-counted over their sources (portal, visibility): "false" goes out only when every source is clear.
+    // pause/mute are ref-counted over their sources (ad, platform, tab): "false" goes out only when every source is clear.
     function setSource(channel, source, value) {
       sources[channel][source] = !!value;
       var any = Object.keys(sources[channel]).some(function (k) { return sources[channel][k]; });
@@ -30,7 +30,8 @@
       state[channel] = any;
       broadcast(channel, any);
     }
-    function emit(name, value) { if (name === 'pause' || name === 'mute') setSource(name, 'portal', value); else broadcast(name, value); }
+    // Adapters name the source: 'ad' (an ad is running) or 'platform' (the portal's own pause / audio setting, the default); 'tab' is the page visibility.
+    function emit(name, value, source) { if (name === 'pause' || name === 'mute') setSource(name, source || 'platform', value); else broadcast(name, value); }
     function race(promise, ms, what) {
       return new Promise(function (resolve, reject) {
         var t = setTimer(function () { var e = new Error(what + ' timed out after ' + ms + ' ms'); e.timeout = true; reject(e); }, ms);
@@ -63,30 +64,26 @@
     }
     function isCloud(a) { return (a.features || []).indexOf('cloudSave') >= 0; }
 
-    // Chooses the authoritative store. A cloud-save portal never silently falls back to localStorage while its SDK is only late:
-    // writes are buffered and merged into the portal store when it answers.
+    // Chooses the one authoritative store for the whole session. A portal store is awaited (bounded by cloudStorageTimeoutMs);
+    // when it is unreachable the session runs on persisted localStorage and the portal store is never merged into later.
     async function setupStorage(a, mode, meta) {
-      var quota = +meta.storageQuotaBytes || 0, local = storage.makeLocalBackend();
-      if (mode === 'timeout' && isCloud(a)) { log.error('[PSDK] portal store unavailable yet; buffering writes until it answers'); storage.adopt(storage.makeBufferBackend(), {}, quota); return; }
-      var b = mode === 'ok' && a.storage ? a.storage : local;
-      var loading = Promise.resolve().then(function () { return b.load(); });
-      try { storage.adopt(b, (await race(loading, config.storageTimeoutMs, 'storage load')) || {}, quota); } catch (e) {
-        if (e.timeout && b !== local) {
-          log.error('[PSDK] portal storage load is slow; buffering writes until it answers', e);
-          storage.adopt(storage.makeBufferBackend(), {}, quota);
-          loading.then(function (d) { storage.adopt(b, d || {}, quota); }, function (err) { log.error('[PSDK] portal storage load failed', err); storage.adopt(local, local.load(), quota); });
-        } else {
-          log.error('[PSDK] storage load failed, using localStorage', e);
-          storage.adopt(local, local.load(), quota);
+      var quota = +meta.storageQuotaBytes || 0, local = storage.makeLocalBackend(), b = mode === 'ok' && a.storage ? a.storage : local, data;
+      if (b !== local) {
+        try { data = await race(Promise.resolve().then(function () { return b.load(); }), config.cloudStorageTimeoutMs, 'portal storage load'); } catch (e) {
+          log.error('[PSDK] portal storage unavailable, using localStorage for this session', e);
+          b = local;
         }
       }
+      if (b === local) data = local.load();
+      info.storageBackend = b === local ? 'local' : 'portal';
+      storage.adopt(b, data || {}, quota);
     }
 
     function attachLate(a, meta) {
       adapter = a; info.degraded = false; info.error = '';
-      info.features = meta.features || a.features || [];
+      // Storage is already the local one for this session, so a late portal does not advertise cloud saves.
+      info.features = (meta.features || a.features || []).filter(function (f) { return f !== 'cloudSave'; });
       if (meta.language) info.language = meta.language;
-      if (a.storage) setupStorage(a, 'ok', meta); else storage.setQuota(+meta.storageQuotaBytes || 0);
       broadcast('features', { features: info.features });
       safe('loadingStart');
       if (life.loadingFinished) safe('loadingFinished');
@@ -101,11 +98,11 @@
       var initP = Promise.resolve().then(function () { return a.init(ctx); });
       try { meta = (await race(initP, config.initTimeoutMs, 'portal SDK init')) || {}; adapter = a; } catch (e) {
         mode = e.timeout ? 'timeout' : 'failed'; error = String((e && e.message) || e);
-        log.error('[PSDK] portal "' + config.portal + '" init ' + mode + ', running degraded (a late SDK still attaches)', e);
+        log.error('[PSDK] portal "' + config.portal + '" init ' + mode + ', running degraded (a late SDK still attaches for ads and lifecycle, storage stays local)', e);
       }
       info = { id: config.portal, degraded: mode !== 'ok', error: error, features: adapter ? (meta.features || adapter.features || []) : [],
         language: meta.language || (nav.language || 'en').slice(0, 2).toLowerCase(),
-        mobile: meta.mobile !== undefined ? !!meta.mobile : MOBILE_UA.test(nav.userAgent || '') };
+        mobile: meta.mobile !== undefined ? !!meta.mobile : MOBILE_UA.test(nav.userAgent || ''), storageBackend: 'local' };
       await setupStorage(a, mode, meta);
       if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', onVisibility);
       if (win && win.addEventListener) win.addEventListener('pagehide', function () { storage.flush(true); });
@@ -116,7 +113,7 @@
 
     function onVisibility() {
       var hidden = doc.visibilityState === 'hidden';
-      setSource('pause', 'visibility', hidden);
+      setSource('pause', 'tab', hidden);
       if (hidden) storage.flush(true);
     }
 
@@ -139,7 +136,7 @@
       var hold = new Promise(function (resolve) {
         holdTimer = setTimer(function () {
           log.error('[PSDK] ' + kind + ' gave no answer within ' + holdMs + ' ms, releasing the game');
-          setSource('pause', 'portal', false); setSource('mute', 'portal', false); resolve(verdict('undetermined', 'timeout'));
+          setSource('pause', 'ad', false); setSource('mute', 'ad', false); resolve(verdict('undetermined', 'timeout'));
         }, holdMs);
       });
       try { result = normalize(await Promise.race([Promise.resolve(adapter[kind](placement || '')), hold])); } catch (e) {

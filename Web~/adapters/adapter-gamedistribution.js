@@ -17,8 +17,8 @@
       if (!event || typeof event.name !== 'string') return;
       switch (event.name) {
         case 'SDK_READY': preload(); break;
-        case 'SDK_GAME_PAUSE': ctx.emit('pause', true); ctx.emit('mute', true); break;
-        case 'SDK_GAME_START': ctx.emit('pause', false); ctx.emit('mute', false); break;
+        case 'SDK_GAME_PAUSE': ctx.emit('pause', true, 'ad'); ctx.emit('mute', true, 'ad'); break;
+        case 'SDK_GAME_START': ctx.emit('pause', false, 'ad'); ctx.emit('mute', false, 'ad'); break;
         case 'SDK_REWARDED_WATCH_COMPLETE': rewardWatched = true; break;
         case 'SDK_ERROR': ctx.log.error('[PSDK] GameDistribution SDK_ERROR', event); break;
         default: break;

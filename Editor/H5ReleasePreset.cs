@@ -16,7 +16,7 @@ namespace VanhTran.PlatformSdk.Editor
             "Code optimization: Disk Size with LTO",
             "Managed stripping level: High",
             "Strip engine code: on",
-            "Exception support: None",
+            "Exception support: Explicitly Thrown Exceptions Only (None aborts the player on a throw, catch never runs)",
             "Data caching: on",
             "Name files as hashes: on",
             "Compression format: Disabled (portals/CDNs compress)",
@@ -29,7 +29,7 @@ namespace VanhTran.PlatformSdk.Editor
             UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSizeLTO;
             PlayerSettings.SetManagedStrippingLevel(Target, ManagedStrippingLevel.High);
             PlayerSettings.stripEngineCode = true;
-            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.dataCaching = true;
             PlayerSettings.WebGL.nameFilesAsHashes = true;
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;

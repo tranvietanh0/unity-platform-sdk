@@ -33,9 +33,6 @@
       };
     }
 
-    // Writes are only buffered (never persisted) while the real store is unreachable.
-    function makeBufferBackend() { return { volatile: true, load: function () { return {}; }, save: function () {} }; }
-
     function schedule() {
       dirty = true;
       if (timer === null) timer = setTimer(function () { timer = null; flush(false); }, config.flushDelayMs);
@@ -58,18 +55,13 @@
       }).then(function () { saving = false; if (savePending) { savePending = false; return flush(false); } });
     }
 
-    // Takes over a loaded backend. Writes buffered while no backend was reachable win over the remote copy
-    // and are flushed to it (so a late portal store is merged, never overwritten).
+    // Takes over the one backend chosen for the session. Nothing is written before this (reads and writes need ready()), so there is nothing to merge.
     function adopt(newBackend, data, newQuota) {
-      var merged = Object.assign({}, data || {});
-      Object.keys(changed).forEach(function (k) { merged[k] = mirror[k]; });
-      Object.keys(removed).forEach(function (k) { delete merged[k]; });
-      mirror = merged; backend = newBackend; quota = newQuota || 0; recount();
-      if (Object.keys(changed).length || Object.keys(removed).length) schedule();
+      mirror = Object.assign({}, data || {}); backend = newBackend; quota = newQuota || 0; recount();
     }
 
     return {
-      makeLocalBackend: makeLocalBackend, makeBufferBackend: makeBufferBackend, adopt: adopt, flush: flush,
+      makeLocalBackend: makeLocalBackend, adopt: adopt, flush: flush,
       ready: function () { return !!backend; },
       setQuota: function (q) { quota = q || 0; },
       get: function (k) { return Object.prototype.hasOwnProperty.call(mirror, k) ? mirror[k] : null; },

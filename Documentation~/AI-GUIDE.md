@@ -61,3 +61,10 @@ Never request fullscreen or pointer lock yourself on load.
 - [ ] Rewarded reward granted only on `true`
 - [ ] Works with ads unavailable (`Supports` false and ad calls returning false)
 - [ ] `Tools/Platform SDK/Build & Package All` ends with exit code 0 (size budget respected)
+
+## Exceptions in WebGL builds
+
+The H5 release preset uses `ExplicitlyThrownExceptionsOnly`. Exception support `None` aborts the player on a throw, so a
+`catch` never runs. With the preset an explicit `throw` is catchable but a hardware fault (null dereference, index out of
+range, divide by zero) is not: never use `catch` to recover from those, validate inputs and check for null instead.
+The SDK itself only catches exceptions that code throws explicitly (provider and init failures).

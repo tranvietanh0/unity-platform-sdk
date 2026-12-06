@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace VanhTran.PlatformSdk
 {
-    /// <summary>Pauses audio and game time while an ad runs, then restores the values found before the ad.</summary>
+    /// <summary>
+    /// Pauses audio and game time while an ad runs, then gives back what it took. A value the game already changed
+    /// itself (a PauseChanged handler restoring timeScale) is left alone: End only undoes a pause that is still in force.
+    /// </summary>
     internal struct AdPause
     {
         bool _active;
@@ -32,8 +35,16 @@ namespace VanhTran.PlatformSdk
                 return;
             }
 
-            AudioListener.pause = _prevAudioPaused;
-            Time.timeScale = _prevTimeScale;
+            if (AudioListener.pause)
+            {
+                AudioListener.pause = _prevAudioPaused;
+            }
+
+            if (Mathf.Approximately(Time.timeScale, 0f))
+            {
+                Time.timeScale = _prevTimeScale;
+            }
+
             _active = false;
         }
     }

@@ -9,14 +9,14 @@
 
     function onAdState(kind, state) {
       if (!current || current.kind !== kind) return;
-      if (state === 'opened') ctx.emit('mute', true);
+      if (state === 'opened') ctx.emit('mute', true, 'ad');
       if (state === 'rewarded') current.rewarded = true;
       if (state === 'closed' || state === 'failed') {
         var ok = state === 'failed' ? { outcome: 'notShown', reason: 'failed' }
           : (kind === 'rewarded' && !current.rewarded ? { outcome: 'notShown', reason: 'notRewarded' } : { outcome: 'shown' });
         var resolve = current.resolve;
         current = null;
-        ctx.emit('mute', false);
+        ctx.emit('mute', false, 'ad');
         resolve(ok);
       }
     }

@@ -8,4 +8,4 @@
 - Editor pipeline: `PlatformSdkSettings`, "Build & Package All", "Package Only", "Apply H5 Release Preset", batchmode `PlatformBuild.BuildAndPackageCli`, size report with budget gate.
 - Minimal WebGL template (no images, inline progress bar).
 - Editor simulation of ads and storage (PlayerPrefs).
-- Ad outcome tri-state (`Platform.LastAdOutcome`), ref-counted pause/mute with replay, late attach of a slow portal SDK, ad hold limits plus a C# ceiling.
+- Ad outcome tri-state (`Platform.LastAdOutcome`), ref-counted pause/mute with replay, late attach of a slow portal SDK (ads and lifecycle only; storage is decided once per session, `Platform.Info.StorageBackend`), ad hold limits plus a C# ceiling.

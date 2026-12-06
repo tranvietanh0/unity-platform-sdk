@@ -14,6 +14,7 @@ namespace VanhTran.PlatformSdk
         internal static Func<float> FrameDelta = () => Time.unscaledDeltaTime;
 
         static bool s_adRunning;
+        static AdPause s_deferredAdPause;
 
         /// <summary>Outcome of the most recent ad request (None before the first). Shown, NotShown, or Undetermined when the portal cannot say.</summary>
         public static AdOutcome LastAdOutcome { get; private set; }
@@ -57,9 +58,10 @@ namespace VanhTran.PlatformSdk
                 s_provider.GameplayStop();
             }
 
-            var pause = AdPause.Begin(PlatformSdkSettings.Current.pauseDuringAds);
+            // Sources first: a PauseChanged handler runs (and may touch timeScale) before the SDK's own pause is applied.
             s_pause.SetAd(true);
             s_mute.SetAd(true);
+            var pause = AdPause.Begin(PlatformSdkSettings.Current.pauseDuringAds);
             AdResult result;
             try
             {
@@ -75,9 +77,9 @@ namespace VanhTran.PlatformSdk
             finally
             {
                 // Always runs: whatever the provider or JS does, time and audio come back.
-                pause.End();
                 s_mute.SetAd(false);
                 s_pause.SetAd(false);
+                EndAdPause(pause);
                 if (resumeGameplay && s_gameplayActive)
                 {
                     s_provider.GameplayStart();
@@ -132,6 +134,18 @@ namespace VanhTran.PlatformSdk
                     Debug.LogError($"[PlatformSdk] {kind} gave no answer within {ceilingSeconds:0} s; releasing time, audio and pause.");
                 }
             }
+        }
+
+        /// <summary>Another pause source (tab, portal) still holds the game: the SDK's ad pause is handed over and ended when that source clears.</summary>
+        static void EndAdPause(AdPause pause)
+        {
+            if (s_pause.Value)
+            {
+                s_deferredAdPause = pause;
+                return;
+            }
+
+            pause.End();
         }
 
         static bool Record(AdKind kind, AdResult result)

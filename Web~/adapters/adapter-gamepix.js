@@ -31,7 +31,7 @@
         return ready.then(function () { return ctx.waitFor(function () { return g.GamePix; }); }).then(function () {
           // Handlers are idempotent (the SDK also calls them around its own ads) and the pause handler mutes.
           var paused = false;
-          function set(value) { if (paused === value) return; paused = value; ctx.emit('pause', value); ctx.emit('mute', value); }
+          function set(value) { if (paused === value) return; paused = value; ctx.emit('pause', value, 'ad'); ctx.emit('mute', value, 'ad'); }
           g.GamePix.events.on('pause', function () { set(true); });
           g.GamePix.events.on('resume', function () { set(false); });
           return {};

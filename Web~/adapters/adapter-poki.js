@@ -21,16 +21,17 @@
 
     function breakWith(kind) {
       adActive = true; queued = null;
-      var onStart = function () { ctx.emit('mute', true); };
-      var run = kind === 'rewarded' ? g.PokiSDK.rewardedBreak(onStart) : g.PokiSDK.commercialBreak(onStart);
+      var onStart = function () { ctx.emit('mute', true, 'ad'); };
+      var run;
+      try { run = kind === 'rewarded' ? g.PokiSDK.rewardedBreak(onStart) : g.PokiSDK.commercialBreak(onStart); } catch (e) { endAd(); ctx.emit('mute', false, 'ad'); return Promise.reject(e); }
       return run.then(function (result) {
         endAd();
-        ctx.emit('mute', false);
+        ctx.emit('mute', false, 'ad');
         // rewardedBreak resolves true only when the reward was earned. commercialBreak gives no impression signal
         // ("Not every commercialBreak() triggers an ad"), so its outcome is always 'undetermined' (public bool false).
         if (kind === 'rewarded') return result === true ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'notRewarded' };
         return { outcome: 'undetermined', reason: 'noImpressionSignal' };
-      }, function (e) { endAd(); ctx.emit('mute', false); throw e; });
+      }, function (e) { endAd(); ctx.emit('mute', false, 'ad'); throw e; });
     }
 
     return {

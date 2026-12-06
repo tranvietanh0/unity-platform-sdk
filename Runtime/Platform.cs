@@ -137,7 +137,7 @@ namespace VanhTran.PlatformSdk
 
         static void OnFeaturesChanged(PlatformFeature features)
         {
-            s_info = new PlatformInfo(s_info.Id, features, s_info.Language, s_info.IsMobile, s_info.IsInitialized);
+            s_info = new PlatformInfo(s_info.Id, features, s_info.Language, s_info.IsMobile, s_info.IsInitialized, s_info.StorageBackend);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -161,6 +161,7 @@ namespace VanhTran.PlatformSdk
             s_pauseChanged = null;
             s_muteChanged = null;
             s_pause.Reset();
+            s_deferredAdPause = default;
             s_mute.Reset();
             NextFrame = () => Awaitable.NextFrameAsync();
             FrameDelta = () => Time.unscaledDeltaTime;

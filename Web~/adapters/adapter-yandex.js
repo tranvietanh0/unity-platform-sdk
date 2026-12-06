@@ -13,10 +13,10 @@
       return new Promise(function (resolve) {
         // UNVERIFIED: the wrapper key "callbacks" is from memory; the fetched doc lists only the callback names.
         ysdk.adv.showFullscreenAdv({ callbacks: {
-          onOpen: function () { ctx.emit('mute', true); },
-          onClose: function (wasShown) { ctx.emit('mute', false); resolve(wasShown ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'cooldown' }); },
-          onError: function (e) { ctx.log.warn('[PSDK] Yandex interstitial error', e); ctx.emit('mute', false); resolve({ outcome: 'notShown', reason: 'error' }); },
-          onOffline: function () { ctx.emit('mute', false); resolve({ outcome: 'notShown', reason: 'offline' }); }
+          onOpen: function () { ctx.emit('mute', true, 'ad'); },
+          onClose: function (wasShown) { ctx.emit('mute', false, 'ad'); resolve(wasShown ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'cooldown' }); },
+          onError: function (e) { ctx.log.warn('[PSDK] Yandex interstitial error', e); ctx.emit('mute', false, 'ad'); resolve({ outcome: 'notShown', reason: 'error' }); },
+          onOffline: function () { ctx.emit('mute', false, 'ad'); resolve({ outcome: 'notShown', reason: 'offline' }); }
         } });
       });
     }
@@ -25,11 +25,11 @@
       return new Promise(function (resolve) {
         var rewarded = false;
         ysdk.adv.showRewardedVideo({ callbacks: {
-          onOpen: function () { ctx.emit('mute', true); },
+          onOpen: function () { ctx.emit('mute', true, 'ad'); },
           onRewarded: function () { rewarded = true; },
-          onClose: function () { ctx.emit('mute', false); resolve(rewarded ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'notRewarded' }); },
+          onClose: function () { ctx.emit('mute', false, 'ad'); resolve(rewarded ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'notRewarded' }); },
           // onRewarded alone decides the reward: an onError after it must not take the reward away.
-          onError: function (e) { ctx.log.warn('[PSDK] Yandex rewarded error', e); ctx.emit('mute', false); resolve(rewarded ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'error' }); }
+          onError: function (e) { ctx.log.warn('[PSDK] Yandex rewarded error', e); ctx.emit('mute', false, 'ad'); resolve(rewarded ? { outcome: 'shown' } : { outcome: 'notShown', reason: 'error' }); }
         } });
       });
     }

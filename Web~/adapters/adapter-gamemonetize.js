@@ -13,7 +13,7 @@
     function setPaused(value) {
       if (paused === value) return;
       paused = value;
-      ctx.emit('pause', value); ctx.emit('mute', value);
+      ctx.emit('pause', value, 'ad'); ctx.emit('mute', value, 'ad');
       if (value && waiting) waiting.started = true;
       if (!value && waiting && waiting.started) waiting.finish({ outcome: 'shown' });
     }

@@ -19,7 +19,7 @@ test('B1: every portals.json headPrelude is executable JavaScript, GamePix sets 
 
 // ---- M1
 test('M1: a storage.load that never settles cannot hang init', T, async () => {
-  const fe = fakeEnv({ portal: 'stub', storageTimeoutMs: 30 });
+  const fe = fakeEnv({ portal: 'stub', cloudStorageTimeoutMs: 30 });
   const psdk = createPsdk(fe.env);
   psdk.register(stub({ features: [], storage: { load: () => new Promise(() => {}), save: async () => {} } }));
   const info = await psdk.init();
@@ -43,23 +43,6 @@ test('M2: init timeout then late SDK -> adapter attaches late, features announce
   assert.deepEqual(events.find(([n]) => n === 'features')[1].features, ['interstitial', 'rewarded']);
 });
 
-test('M2: cloud-save portal late init: no localStorage fork, buffered writes merge into the portal store', T, async () => {
-  const fe = fakeEnv({ portal: 'stub', initTimeoutMs: 20, flushDelayMs: 5 });
-  const psdk = createPsdk(fe.env);
-  const cloud = { a: 'cloud', b: 'old' }; const saved = []; let release;
-  psdk.register(stub({ features: ['interstitial', 'cloudSave'], init: () => new Promise((r) => { release = r; }),
-    storage: { load: async () => ({ ...cloud }), save: async (s) => { saved.push({ ...s }); } } }));
-  await psdk.init();
-  psdk.callSync('storageSet', { key: 'b', value: 'new' });
-  psdk.callSync('storageSet', { key: 'c', value: 'fresh' });
-  await sleep(20);
-  assert.equal(fe.storage.map.size, 0, 'localStorage must not become the authority');
-  release({}); await sleep(40); await psdk.flush();
-  assert.equal(psdk.callSync('storageGet', { key: 'a' }), 'cloud');
-  assert.equal(psdk.callSync('storageGet', { key: 'b' }), 'new');
-  assert.deepEqual(saved.at(-1), { a: 'cloud', b: 'new', c: 'fresh' });
-});
-
 test('M2: a hard init failure (rejection) degrades with no features and logs, storage falls back to localStorage', T, async () => {
   const fe = fakeEnv({ portal: 'stub' });
   const psdk = createPsdk(fe.env);
@@ -80,7 +63,7 @@ test('M3: hold timeout is undetermined, releases portal pause AND mute', T, asyn
   const fe = fakeEnv({ portal: 'stub', adHoldRewardedMs: 20 });
   const psdk = createPsdk(fe.env);
   const events = []; psdk.on((n, v) => events.push([n, v]));
-  psdk.register(stub({ rewarded: () => new Promise(() => {}), init: async (ctx) => { ctx.emit('pause', true); ctx.emit('mute', true); return {}; } }));
+  psdk.register(stub({ rewarded: () => new Promise(() => {}), init: async (ctx) => { ctx.emit('pause', true, 'ad'); ctx.emit('mute', true, 'ad'); return {}; } }));
   await psdk.init();
   const r = await callAd({ psdk }, 'rewarded');
   assert.deepEqual([r.outcome, r.reason], ['undetermined', 'timeout']);
