@@ -13,5 +13,21 @@ namespace VanhTran.PlatformSdk.Editor
         public static IReadOnlyList<string> Describe() => OptimizeTable.InTier(OptimizeTier.Safe).Select(s => $"{s.Label}: {s.Target} ({s.Why})").ToList();
 
         public static void Apply() => OptimizeEngine.Default.Apply(true);
+
+        /// <summary>
+        /// CLI: -applyOptimize = Safe + the rows ticked in ProjectSettings/PlatformSdkOptimize.json; -applyH5Preset = Safe only.
+        /// Both snapshot and log old -> new. When both flags are given, -applyOptimize wins (it is a superset).
+        /// </summary>
+        internal static void ApplyFor(OptimizeEngine engine, bool preset, bool optimize)
+        {
+            if (optimize)
+            {
+                engine.Apply(false);
+            }
+            else if (preset)
+            {
+                engine.Apply(true);
+            }
+        }
     }
 }

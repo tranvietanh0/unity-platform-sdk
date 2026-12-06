@@ -31,10 +31,11 @@ namespace VanhTran.PlatformSdk.Editor
         public string OutDir = "dist";
         public bool PackageOnly;
         public bool ApplyPreset;
+        public bool ApplyOptimize;
         public bool ListPortals;
         public IBuildProgress Progress;
 
-        /// <summary>Parses "-portals a,b|all -out dir [-packageOnly] [-applyH5Preset] [-listPortals]". Unknown arguments are ignored (Unity passes its own).</summary>
+        /// <summary>Parses "-portals a,b|all -out dir [-packageOnly] [-applyH5Preset] [-applyOptimize] [-listPortals]". Unknown arguments are ignored (Unity passes its own).</summary>
         public static bool TryParse(string[] args, out BuildRequest request, out string error)
         {
             request = new BuildRequest();
@@ -65,6 +66,9 @@ namespace VanhTran.PlatformSdk.Editor
                         break;
                     case "-applyH5Preset":
                         request.ApplyPreset = true;
+                        break;
+                    case "-applyOptimize":
+                        request.ApplyOptimize = true;
                         break;
                     case "-listPortals":
                         request.ListPortals = true;

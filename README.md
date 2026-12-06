@@ -163,8 +163,10 @@ Batchmode:
 ```
 Unity -batchmode -nographics -projectPath <p> -buildTarget WebGL \
   -executeMethod VanhTran.PlatformSdk.Editor.PlatformBuild.BuildAndPackageCli -quit \
-  -portals poki,crazygames|all -out dist [-packageOnly] [-applyH5Preset]
+  -portals poki,crazygames|all -out dist [-packageOnly] [-applyH5Preset | -applyOptimize]
 ```
+
+`-applyH5Preset` applies the Safe tier only; `-applyOptimize` applies Safe plus the Aggressive rows ticked in `ProjectSettings/PlatformSdkOptimize.json` (the window's Apply, headless). Both go through the optimize engine: a snapshot in `Library/PlatformSdk` and one log line per change (old -> new). With both flags `-applyOptimize` wins.
 
 `-portals all` (or no `-portals`) packages every portal enabled in `PlatformSdkSettings`; `portals.json` is the catalog. A portal with a missing, blank,
 `REPLACE_WITH*` or malformed `gameId` fails before building (exit 7). `-listPortals -out dist` prints `PSDK_PORTALS [{id, enabled, compression, configured}]`

@@ -67,10 +67,7 @@ namespace VanhTran.PlatformSdk.Editor
 
         static PlatformExitCode RunBuild(BuildRequest request, PlatformSdkSettings settings, string outDir)
         {
-            if (request.ApplyPreset)
-            {
-                H5ReleasePreset.Apply();
-            }
+            H5ReleasePreset.ApplyFor(OptimizeEngine.Default, request.ApplyPreset, request.ApplyOptimize);
 
             var ids = PortalSelection.Resolve(request.Portals, settings);
             if (ids.Count == 0)
