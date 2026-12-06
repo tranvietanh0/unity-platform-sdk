@@ -83,16 +83,57 @@ Portal facts live in `Web~/portals.json` (single source of truth for the package
 
 `Tools/Platform SDK/Build Window` is the in-Editor front end of the pipeline below; it adds no pipeline of its own.
 
-1. **Max WebGL optimize**: the badge reads "Optimized" or "N settings differ" (live). The list shows every setting that would change (current -> target, and why). `Apply` asks once, saves the previous values to
-   `Library/PlatformSdk/optimize-snapshot.json` (never committed) and applies them; `Revert` restores exactly those values (applying again keeps the ORIGINAL values). The table is `Editor/Optimize/OptimizeTable.cs`:
-   its `Core` rows are the H5 release preset, `Extras` only run from the window.
+1. **Max WebGL optimize**: the badge reads "Optimized" or "N settings differ" (live). The list shows every pending change (current -> target, and why). `Apply` asks once, saves what it changes to
+   `Library/PlatformSdk/optimize-snapshot.json` (never committed, written atomically) and applies **Safe rows + the Aggressive rows you ticked**. `Revert` (also asks) restores exactly those rows, and skips, and says so,
+   any row you changed yourself since Apply. Applying again keeps the ORIGINAL values. An unreadable snapshot logs one error and turns Revert off. The table is `Editor/Optimize/OptimizeTable.cs`.
 2. **Portals**: one row per `portals.json` entry (enable, compression override, `gameId`), with the same validation the CLI uses shown inline; Build is disabled while an enabled portal is not fit to ship.
 3. **Build & Package**: runs `PlatformBuild.Run` with a progress bar. Cancel stops at the next step (between Unity builds and between portals; the Unity build's own dialog cancels a build in flight), restores Player Settings and still writes the size report and manifest.
    The table is read from `size-report.json`: portal, compression, initial MB, zip MB, budget, gate. Per row: open the zip, copy its path; plus "Open dist folder".
 
+### Optimize tiers
+
+**Safe** rows cannot change what a game looks like or does. They are the one-click default and the CLI `-applyH5Preset` (which goes through the same engine: snapshot plus a log of every old -> new value).
+
+| Safe row | Target | Why |
+|---|---|---|
+| Scripting backend | IL2CPP | the only WebGL backend, kept explicit |
+| Code optimization | Disk Size + LTO | smallest wasm |
+| Managed stripping | High | removes unused managed code |
+| Strip engine code | on | drops unused Unity modules |
+| Exception support | Explicitly thrown only | `None` aborts the player on a throw; this keeps try/catch |
+| Data caching | on | repeat visits skip the data download |
+| Name files as hashes | on | cache-safe names; Poki requires them |
+| Compression format | Disabled | portals/CDNs compress; each portal build sets its own |
+| Development build | off | far larger and slower |
+| IL2CPP code generation | Optimize size | shares generic code |
+| IL2CPP compiler configuration | Master | strips debug checks |
+| Debug symbols | off | not needed in release |
+| Linker target | Wasm | asm.js is larger and legacy |
+| Threads | off | needs SharedArrayBuffer headers portals do not send |
+| WebAssembly 2023 | off | Safari and older mobile reach |
+| Splash screen / Unity logo | off | the portal shows its own loader; the logo is a 2.7 MB texture |
+| Prebake collision meshes | off | baked data adds size |
+| Incremental GC | off | no use on single-threaded WebGL |
+
+**Aggressive** rows can change visuals or behavior. Each shows its risk in the window, and each runs only when ticked. Ticks are stored in
+`ProjectSettings/PlatformSdkOptimize.json`, so they are committed with the project (`{"version":1,"aggressive":["colorSpace","quality"]}`; a game or a template can write this file to pre-tick rows).
+
+| Aggressive row (id) | Target | Risk |
+|---|---|---|
+| Wasm arithmetic exceptions (`arithExc`) | Ignore | integer division by zero no longer traps: a bug yields a wrong value silently |
+| Decompression fallback (`decompFallback`) | off | a compressed build then loads only where the host sends `Content-Encoding` (not itch.io, plain static hosts, file://) |
+| Initial memory (`initialMemory`) | 32 MB, lowered only if higher | a game that needs the memory pays heap-growth stalls; low-memory phones can run out. A value already at or below 32 is left alone and shown |
+| Color space (`colorSpace`) | Gamma | Linear/URP projects look different and reimport every texture and shader (30+ min) |
+| Graphics API (`graphicsApi`) | OpenGLES3 only | opts out of WebGPU; Revert restores the automatic flag and list exactly |
+| Quality (`quality`) | the WebGL level only: shadows, AA, pixel lights, soft particles, reflection probes off, 2-bone skinning | changes that level's look. Never deletes or renames a level. Under URP shadows/AA live in the pipeline asset, which this does not change |
+| Allow unsafe code (`unsafeCode`) | off | any script or package using `unsafe` stops compiling |
+| Optimize mesh data (`meshComponents`) | on | a runtime-assigned shader that needs stripped normals/tangents/colors renders wrong |
+
+Not offered at all: trimming the always-included shaders (a runtime `Shader.Find` of a stripped shader returns null and nothing in the Editor shows it).
+
 ### build-manifest.json (schema 1)
 
-Written to `<out>/build-manifest.json` by every package run (window or CLI), including failed, over-budget and cancelled ones, so a reader never sees a stale file after a run reached packaging.
+Written to `<out>/build-manifest.json` by EVERY run that is not `-listPortals` (window or CLI), including unknown-portal, invalid-settings, build-failed, over-budget and cancelled ones (then `portals` is empty or partial). A run deletes the previous manifest and size report first, so a reader never sees a stale one. The window shows when the size report it displays was written.
 
 | Field | Meaning |
 |---|---|

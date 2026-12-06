@@ -10,7 +10,7 @@ namespace VanhTran.PlatformSdk.Tests
     /// <summary>The Build Window is a view: it may call services, never touch settings, files or processes itself.</summary>
     public sealed class WindowLogicPinTests
     {
-        static readonly Regex Forbidden = new Regex(@"\b(PlayerSettings|QualitySettings|EditorUserBuildSettings|JsonUtility|File|Directory|Path|Process|BuildPipeline|AssetDatabase|SerializedObject|PlatformBuild|PortalCatalog|PortalSelection|OptimizeTable|OptimizeSetting|SizeReportFile)\b");
+        static readonly Regex Forbidden = new Regex(@"\bEditorUtility\.(?!DisplayDialog)\w+|\b(PlayerSettings|QualitySettings|EditorUserBuildSettings|JsonUtility|File|Directory|Path|Process|BuildPipeline|AssetDatabase|SerializedObject|PlatformBuild|PortalCatalog|PortalSelection|OptimizeTable|OptimizeSetting|OptimizeEngine|OptimizeSnapshot|OptimizeTicks|OptimizeRules|SizeReportFile|EditorPrefs|BuildManifest)\b");
 
         /// <summary>Tokens a view must not touch: settings, files, processes, catalogs. Comments are stripped first so a note cannot trip or hide a hit.</summary>
         internal static List<string> WindowViolations(string source)
@@ -23,6 +23,9 @@ namespace VanhTran.PlatformSdk.Tests
         public void WindowScanner_FlagsSettingsFileAndProcessAccess_ButNotCommentsOrServiceCalls()
         {
             CollectionAssert.AreEquivalent(new[] { "PlayerSettings", "File" }, WindowViolations("PlayerSettings.x = 1; File.Delete(p);"));
+            CollectionAssert.IsNotEmpty(WindowViolations("EditorUtility.RevealInFinder(p); EditorPrefs.GetString(k);"));
+            CollectionAssert.IsNotEmpty(WindowViolations("OptimizeEngine.Default.Apply();"));
+            Assert.IsEmpty(WindowViolations("if (EditorUtility.DisplayDialog(t, m, \"a\", \"b\")) OptimizeService.Apply();"));
             Assert.IsEmpty(WindowViolations("// PlayerSettings and File live in services\n/* Path.Combine */ BuildService.Run(dir); PortalChecklist.SetEnabled(s, id, true);"));
         }
 

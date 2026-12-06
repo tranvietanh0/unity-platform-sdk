@@ -71,6 +71,8 @@ The SDK itself only catches exceptions that code throws explicitly (provider and
 
 ## Build Window and manifest (0.2.0)
 
-- Optimizing WebGL settings: add a row to `Editor/Optimize/OptimizeTable.cs` (one `OptimizeSetting.Of(...)` line; `Core` = the H5 preset / `-applyH5Preset`, `Extras` = Build Window only). Never set those settings in game code; two owners fight.
-- Build Window code (`Editor/Window`) must stay a view: logic goes to `OptimizeEngine`, `PortalChecklist`, `BuildService`; a test pins this.
-- Tooling reads `<out>/build-manifest.json` (schema in README) and `size-report.json`, never the Console log.
+- Optimizing WebGL settings: add a row to `Editor/Optimize/OptimizeTable.cs`. **Safe** = cannot change visuals or behavior (one-click default, CLI `-applyH5Preset`). Anything that can goes **Aggressive** with a `warning` naming the concrete risk; the table test fails an Aggressive row without one. Never set these settings in game code: two owners fight.
+- A project opts into Aggressive rows by ticking them in the window; ticks live in the committed `ProjectSettings/PlatformSdkOptimize.json` (`{"version":1,"aggressive":["<row id>", ...]}`). Row ids and risks are in the README.
+- Each row captures and restores only its own fields (never whole assets or instance ids); Revert skips a row whose value changed since Apply.
+- Build Window code (`Editor/Window`) must stay a view: logic goes to `OptimizeService`, `PortalChecklist`, `BuildService`; a test pins this (no EditorPrefs, no EditorUtility except dialogs, no engine calls).
+- Tooling reads `<out>/build-manifest.json` (schema in README; written by every run, stale ones are deleted first) and `size-report.json`, never the Console log.

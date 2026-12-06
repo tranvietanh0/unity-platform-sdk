@@ -38,14 +38,35 @@ namespace VanhTran.PlatformSdk.Editor
             EditorApplication.Exit((int)code);
         }
 
-        internal static PlatformExitCode Run(BuildRequest request)
+        internal static PlatformExitCode Run(BuildRequest request) => Run(request, SettingsAsset.GetOrCreate());
+
+        /// <summary>
+        /// A run that is not -listPortals ALWAYS ends with a fresh build-manifest.json (and never leaves an older run's size report behind):
+        /// the studio reads these files, so a stale "passed" must not survive a failed or cancelled run.
+        /// </summary>
+        internal static PlatformExitCode Run(BuildRequest request, PlatformSdkSettings settings)
         {
-            var settings = SettingsAsset.GetOrCreate();
+            var outDir = Path.GetFullPath(request.OutDir);
             if (request.ListPortals)
             {
-                return ListPortals(settings, Path.GetFullPath(request.OutDir));
+                return ListPortals(settings, outDir);
             }
 
+            BuildManifest.DeleteStale(outDir);
+            var code = PlatformExitCode.PackageFailed; // what an unexpected exception leaves behind
+            try
+            {
+                code = RunBuild(request, settings, outDir);
+                return code;
+            }
+            finally
+            {
+                BuildManifest.EnsureWritten(outDir, PlayerSettings.productName, PlayerSettings.bundleVersion, code);
+            }
+        }
+
+        static PlatformExitCode RunBuild(BuildRequest request, PlatformSdkSettings settings, string outDir)
+        {
             if (request.ApplyPreset)
             {
                 H5ReleasePreset.Apply();
@@ -72,7 +93,6 @@ namespace VanhTran.PlatformSdk.Editor
                 return PlatformExitCode.InvalidSettings;
             }
 
-            var outDir = Path.GetFullPath(request.OutDir);
             var plan = BuildPlanner.Plan(ids.Select(id => (id, BuildPlanner.Required(Profile(id), PortalSetting(settings, id)))));
             request.Progress?.Begin((request.PackageOnly ? 0 : plan.Count) + ids.Count);
             if (!request.PackageOnly)

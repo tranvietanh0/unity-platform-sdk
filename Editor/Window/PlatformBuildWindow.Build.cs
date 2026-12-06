@@ -10,6 +10,7 @@ namespace VanhTran.PlatformSdk.Editor
         TextField outDirField;
         Button buildButton;
         Label buildStatus;
+        Label resultStamp;
         VisualElement problemList;
         VisualElement resultTable;
         VisualElement resultActions;
@@ -31,6 +32,8 @@ namespace VanhTran.PlatformSdk.Editor
             card.Add(problemList);
             buildStatus = WindowStyle.Note(string.Empty, WindowStyle.Dim);
             card.Add(buildStatus);
+            resultStamp = WindowStyle.Note(string.Empty, WindowStyle.Dim);
+            card.Add(resultStamp);
             resultTable = new VisualElement();
             resultTable.style.marginTop = 6;
             card.Add(resultTable);
@@ -73,6 +76,8 @@ namespace VanhTran.PlatformSdk.Editor
         void ShowResults(List<PortalResult> results)
         {
             shownResults = results;
+            var stamp = BuildService.LastResultsStamp(outDirField.value);
+            resultStamp.text = stamp.Length == 0 ? string.Empty : "Size report written " + stamp;
             resultTable.Clear();
             resultActions.Clear();
             if (results.Count == 0)
@@ -91,8 +96,7 @@ namespace VanhTran.PlatformSdk.Editor
                 }
             }
 
-            var folder = BuildService.FullOutDir(outDirField.value);
-            resultActions.Add(WindowStyle.Secondary("Open dist folder", () => EditorUtility.RevealInFinder(folder)));
+            resultActions.Add(WindowStyle.Secondary("Open dist folder", () => BuildService.RevealFolder(outDirField.value)));
         }
 
         VisualElement ResultLine(string[] cells, Color? gateColor, PortalResult result)
@@ -119,7 +123,7 @@ namespace VanhTran.PlatformSdk.Editor
             if (result != null && !string.IsNullOrEmpty(result.zip))
             {
                 var zip = BuildService.FullZipPath(outDirField.value, result);
-                row.Add(Spaced(WindowStyle.Secondary("Open zip", () => EditorUtility.OpenWithDefaultApp(zip))));
+                row.Add(Spaced(WindowStyle.Secondary("Open zip", () => BuildService.OpenFile(zip))));
                 row.Add(Spaced(WindowStyle.Secondary("Copy path", () => GUIUtility.systemCopyBuffer = zip)));
             }
 

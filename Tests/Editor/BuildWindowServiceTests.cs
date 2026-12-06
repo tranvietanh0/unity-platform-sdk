@@ -163,6 +163,15 @@ namespace VanhTran.PlatformSdk.Tests
         }
 
         [Test]
+        public void Stamp_NamesWhenTheSizeReportWasWritten_AndIsEmptyWithoutOne()
+        {
+            Assert.AreEqual(string.Empty, BuildResults.Stamp(tmp));
+            File.WriteAllText(Path.Combine(tmp, SizeReportFile.FileName), "{}");
+            File.SetLastWriteTimeUtc(Path.Combine(tmp, SizeReportFile.FileName), new DateTime(2026, 12, 7, 1, 2, 3, DateTimeKind.Utc));
+            Assert.AreEqual("2026-12-07 01:02:03 UTC", BuildResults.Stamp(tmp));
+        }
+
+        [Test]
         public void ReportIsFresh_OnlyForRunsThatReachedPackaging()
         {
             Assert.IsTrue(BuildOutcome.ReportIsFresh(PlatformExitCode.OverBudget));

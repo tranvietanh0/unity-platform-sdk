@@ -31,6 +31,13 @@ namespace VanhTran.PlatformSdk.Editor
             return File.Exists(path) ? JsonUtility.FromJson<SizeReportFile>(File.ReadAllText(path)) : null;
         }
 
+        /// <summary>UTC time the size report was written, "yyyy-MM-dd HH:mm:ss UTC"; "" when there is no report.</summary>
+        public static string Stamp(string outDir)
+        {
+            var path = Path.Combine(outDir, SizeReportFile.FileName);
+            return File.Exists(path) ? File.GetLastWriteTimeUtc(path).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + " UTC" : string.Empty;
+        }
+
         public static List<PortalResult> Load(string outDir) => FromReport(LoadReport(outDir), outDir, ZipLength);
 
         public static List<PortalResult> FromReport(SizeReportFile report, string outDir, Func<string, long> zipLength)

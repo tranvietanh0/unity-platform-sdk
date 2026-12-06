@@ -55,6 +55,28 @@ namespace VanhTran.PlatformSdk.Editor
             Create(game, version, PackagePaths.Version, Application.unityVersion, GitInfo.HeadSha(), DateTime.UtcNow, outDir, code, portals).Write(outDir);
         }
 
+        /// <summary>Removes the previous run's manifest and size report so a run that stops early cannot leave them looking current.</summary>
+        public static void DeleteStale(string outDir)
+        {
+            foreach (var name in new[] { FileName, SizeReportFile.FileName })
+            {
+                var path = Path.Combine(outDir, name);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+
+        /// <summary>Writes an empty-portal manifest when the run stopped before packaging (packaging writes its own).</summary>
+        public static void EnsureWritten(string outDir, string game, string version, PlatformExitCode code)
+        {
+            if (!File.Exists(Path.Combine(outDir, FileName)))
+            {
+                WriteFor(outDir, game, version, code, new SizeReportFile());
+            }
+        }
+
         public void Write(string folder)
         {
             Directory.CreateDirectory(folder);

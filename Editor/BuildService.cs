@@ -73,6 +73,13 @@ namespace VanhTran.PlatformSdk.Editor
 
         public static List<PortalResult> LastResults(string outDir) => BuildResults.Load(FullOutDir(outDir));
 
+        /// <summary>When the shown size report was written ("" when there is none).</summary>
+        public static string LastResultsStamp(string outDir) => BuildResults.Stamp(FullOutDir(outDir));
+
+        public static void RevealFolder(string outDir) => EditorUtility.RevealInFinder(FullOutDir(outDir));
+
+        public static void OpenFile(string path) => EditorUtility.OpenWithDefaultApp(path);
+
         public static BuildOutcome Run(string outDir)
         {
             var full = FullOutDir(outDir);
