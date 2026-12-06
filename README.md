@@ -11,7 +11,7 @@ Package `com.vanhtran.platform-sdk`, Unity 6000.3+, namespace `VanhTran.Platform
 `Packages/manifest.json`:
 
 ```json
-"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.1.0"
+"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.2.0"
 ```
 
 ## Quick start (the whole API)
@@ -79,6 +79,74 @@ Local ad testing: GameDistribution shows no ads off-portal; open the page with `
 
 Portal facts live in `Web~/portals.json` (single source of truth for the packager).
 
+## Build Window
+
+`Tools/Platform SDK/Build Window` is the in-Editor front end of the pipeline below; it adds no pipeline of its own.
+
+1. **Max WebGL optimize**: the badge reads "Optimized" or "N settings differ" (live). The list shows every pending change (current -> target, and why). `Apply` asks once, saves what it changes to
+   `Library/PlatformSdk/optimize-snapshot.json` (never committed, written atomically) and applies **Safe rows + the Aggressive rows you ticked**. `Revert` (also asks) restores exactly those rows, and skips, and says so,
+   any row you changed yourself since Apply. Applying again keeps the ORIGINAL values. An unreadable snapshot logs one error and turns Revert off. The table is `Editor/Optimize/OptimizeTable.cs`.
+2. **Portals**: one row per `portals.json` entry (enable, compression override, `gameId`), with the same validation the CLI uses shown inline; Build is disabled while an enabled portal is not fit to ship.
+3. **Build & Package**: runs `PlatformBuild.Run` with a progress bar. Cancel stops at the next step (between Unity builds and between portals; the Unity build's own dialog cancels a build in flight), restores Player Settings and still writes the size report and manifest.
+   The table is read from `size-report.json`: portal, compression, initial MB, zip MB, budget, gate. Per row: open the zip, copy its path; plus "Open dist folder".
+
+### Optimize tiers
+
+**Safe** rows cannot change what a game looks like or does. They are the one-click default and the CLI `-applyH5Preset` (which goes through the same engine: snapshot plus a log of every old -> new value).
+
+| Safe row | Target | Why |
+|---|---|---|
+| Scripting backend | IL2CPP | the only WebGL backend, kept explicit |
+| Code optimization | Disk Size + LTO | smallest wasm |
+| Managed stripping | High | removes unused managed code |
+| Strip engine code | on | drops unused Unity modules |
+| Exception support | Explicitly thrown only | `None` aborts the player on a throw; this keeps try/catch |
+| Data caching | on | repeat visits skip the data download |
+| Name files as hashes | on | cache-safe names; Poki requires them |
+| Compression format | Disabled | portals/CDNs compress; each portal build sets its own |
+| Development build | off | far larger and slower |
+| IL2CPP code generation | Optimize size | shares generic code |
+| IL2CPP compiler configuration | Master | strips debug checks |
+| Debug symbols | off | not needed in release |
+| Linker target | Wasm | asm.js is larger and legacy |
+| Threads | off | needs SharedArrayBuffer headers portals do not send |
+| WebAssembly 2023 | off | Safari and older mobile reach |
+| Splash screen / Unity logo | off | the portal shows its own loader; the logo is a 2.7 MB texture |
+| Prebake collision meshes | off | baked data adds size |
+| Incremental GC | off | no use on single-threaded WebGL |
+
+**Aggressive** rows can change visuals or behavior. Each shows its risk in the window, and each runs only when ticked. Ticks are stored in
+`ProjectSettings/PlatformSdkOptimize.json`, so they are committed with the project (`{"version":1,"aggressive":["colorSpace","quality"]}`; a game or a template can write this file to pre-tick rows).
+
+| Aggressive row (id) | Target | Risk |
+|---|---|---|
+| Wasm arithmetic exceptions (`arithExc`) | Ignore | integer division by zero no longer traps: a bug yields a wrong value silently |
+| Decompression fallback (`decompFallback`) | off | a compressed build then loads only where the host sends `Content-Encoding` (not itch.io, plain static hosts, file://) |
+| Initial memory (`initialMemory`) | 32 MB, lowered only if higher | a game that needs the memory pays heap-growth stalls; low-memory phones can run out. A value already at or below 32 is left alone and shown |
+| Color space (`colorSpace`) | Gamma | Linear/URP projects look different and reimport every texture and shader (30+ min) |
+| Graphics API (`graphicsApi`) | OpenGLES3 only | opts out of WebGPU; Revert restores the automatic flag and list exactly |
+| Quality (`quality`) | the WebGL level only: shadows, AA, pixel lights, soft particles, reflection probes off, 2-bone skinning | changes that level's look. Never deletes or renames a level. Under URP shadows/AA live in the pipeline asset, which this does not change |
+| Allow unsafe code (`unsafeCode`) | off | any script or package using `unsafe` stops compiling |
+| Optimize mesh data (`meshComponents`) | on | a runtime-assigned shader that needs stripped normals/tangents/colors renders wrong |
+
+Not offered at all: trimming the always-included shaders (a runtime `Shader.Find` of a stripped shader returns null and nothing in the Editor shows it).
+
+### build-manifest.json (schema 1)
+
+Written to `<out>/build-manifest.json` by EVERY run that is not `-listPortals` (window or CLI), including unknown-portal, invalid-settings, build-failed, over-budget and cancelled ones (then `portals` is empty or partial). A run deletes the previous manifest and size report first, so a reader never sees a stale one. The window shows when the size report it displays was written.
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | `1`; bumped only on a breaking change |
+| `game`, `version` | `PlayerSettings.productName`, `bundleVersion` |
+| `sdkVersion`, `unityVersion` | package version, `Application.unityVersion` |
+| `commit` | `git rev-parse HEAD` of the project, `""` when not a git repo or git is missing |
+| `timestampUtc` | `yyyy-MM-ddTHH:mm:ssZ` |
+| `outDir` | absolute output folder |
+| `exitCode`, `result` | `PlatformExitCode` value and name (`Ok`, `OverBudget`, `Cancelled`, ...) |
+| `passed` | `true` only when `result` is `Ok` and every portal passed its gate |
+| `portals[]` | `portal`, `compression` (`Disabled`/`Gzip`/`Brotli`, the Unity build it was packaged from), `initialBytes`, `totalBytes`, `zipBytes` (0 when no zip), `budgetBytes` (0 = none), `passed`, `message` (why it failed), `zip` (path relative to `outDir`, forward slashes; `""` when none) |
+
 ## Build and package
 
 1. Open `Tools/Platform SDK/Select Settings`: enable portals, set `gameId` where required.
@@ -95,15 +163,17 @@ Batchmode:
 ```
 Unity -batchmode -nographics -projectPath <p> -buildTarget WebGL \
   -executeMethod VanhTran.PlatformSdk.Editor.PlatformBuild.BuildAndPackageCli -quit \
-  -portals poki,crazygames|all -out dist [-packageOnly] [-applyH5Preset]
+  -portals poki,crazygames|all -out dist [-packageOnly] [-applyH5Preset | -applyOptimize]
 ```
+
+`-applyH5Preset` applies the Safe tier only; `-applyOptimize` applies Safe plus the Aggressive rows ticked in `ProjectSettings/PlatformSdkOptimize.json` (the window's Apply, headless). Both go through the optimize engine: a snapshot in `Library/PlatformSdk` and one log line per change (old -> new). With both flags `-applyOptimize` wins.
 
 `-portals all` (or no `-portals`) packages every portal enabled in `PlatformSdkSettings`; `portals.json` is the catalog. A portal with a missing, blank,
 `REPLACE_WITH*` or malformed `gameId` fails before building (exit 7). `-listPortals -out dist` prints `PSDK_PORTALS [{id, enabled, compression, configured}]`
 and writes `dist/portals.json`, so tooling never hard-codes the portal list. Each package run writes `dist/size-report.json` (per portal: initial and total bytes,
 budget, pass/fail, zip path, per-file raw/gzip/brotli) and logs it as one `PSDK_SIZE_REPORT <json>` line. The only budget setting is `maxInitialMB`.
 
-Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal, `7` invalid portal settings.
+Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal, `7` invalid portal settings, `8` cancelled (Build Window only).
 
 Compression is chosen per portal (table above): one Unity build per distinct mode, at most two for the
 current catalog, reused by every portal sharing the mode. The Brotli build must be served with

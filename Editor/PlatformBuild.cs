@@ -38,18 +38,36 @@ namespace VanhTran.PlatformSdk.Editor
             EditorApplication.Exit((int)code);
         }
 
-        internal static PlatformExitCode Run(BuildRequest request)
+        internal static PlatformExitCode Run(BuildRequest request) => Run(request, SettingsAsset.GetOrCreate());
+
+        /// <summary>
+        /// A run that is not -listPortals ALWAYS ends with a fresh build-manifest.json (and never leaves an older run's size report behind):
+        /// the studio reads these files, so a stale "passed" must not survive a failed or cancelled run.
+        /// </summary>
+        internal static PlatformExitCode Run(BuildRequest request, PlatformSdkSettings settings)
         {
-            var settings = SettingsAsset.GetOrCreate();
+            var outDir = Path.GetFullPath(request.OutDir);
             if (request.ListPortals)
             {
-                return ListPortals(settings, Path.GetFullPath(request.OutDir));
+                return ListPortals(settings, outDir);
             }
 
-            if (request.ApplyPreset)
+            BuildManifest.DeleteStale(outDir);
+            var code = PlatformExitCode.PackageFailed; // what an unexpected exception leaves behind
+            try
             {
-                H5ReleasePreset.Apply();
+                code = RunBuild(request, settings, outDir);
+                return code;
             }
+            finally
+            {
+                BuildManifest.EnsureWritten(outDir, PlayerSettings.productName, PlayerSettings.bundleVersion, code);
+            }
+        }
+
+        static PlatformExitCode RunBuild(BuildRequest request, PlatformSdkSettings settings, string outDir)
+        {
+            H5ReleasePreset.ApplyFor(OptimizeEngine.Default, request.ApplyPreset, request.ApplyOptimize);
 
             var ids = PortalSelection.Resolve(request.Portals, settings);
             if (ids.Count == 0)
@@ -72,21 +90,33 @@ namespace VanhTran.PlatformSdk.Editor
                 return PlatformExitCode.InvalidSettings;
             }
 
-            var outDir = Path.GetFullPath(request.OutDir);
             var plan = BuildPlanner.Plan(ids.Select(id => (id, BuildPlanner.Required(Profile(id), PortalSetting(settings, id)))));
+            request.Progress?.Begin((request.PackageOnly ? 0 : plan.Count) + ids.Count);
             if (!request.PackageOnly)
             {
                 WebTemplateInstaller.EnsureInstalled();
                 foreach (var mode in plan.Keys.OrderBy(k => k))
                 {
-                    if (!Build(mode, BuildDir(outDir, mode), NeedsHashedNames(plan[mode])))
+                    if (request.Progress != null && request.Progress.Step($"Unity WebGL build ({mode})"))
                     {
-                        return PlatformExitCode.BuildFailed;
+                        return PlatformExitCode.Cancelled;
+                    }
+
+                    try
+                    {
+                        if (!Build(mode, BuildDir(outDir, mode), NeedsHashedNames(plan[mode])))
+                        {
+                            return PlatformExitCode.BuildFailed;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return PlatformExitCode.Cancelled; // the user cancelled in Unity's own build dialog
                     }
                 }
             }
 
-            return PackageAll(plan, ids, outDir, settings, PlayerSettings.productName, PlayerSettings.bundleVersion);
+            return PackageAll(plan, ids, outDir, settings, PlayerSettings.productName, PlayerSettings.bundleVersion, request.Progress);
         }
 
         /// <summary>True when any portal of a build group requires Name Files As Hashes (Poki).</summary>
@@ -124,6 +154,11 @@ namespace VanhTran.PlatformSdk.Editor
                     targetGroup = BuildTargetGroup.WebGL,
                     options = BuildOptions.None,
                 });
+                if (report.summary.result == BuildResult.Cancelled)
+                {
+                    throw new OperationCanceledException();
+                }
+
                 if (report.summary.result != BuildResult.Succeeded)
                 {
                     Debug.LogError($"[PlatformSdk] Unity build {report.summary.result}: {report.summary.totalErrors} error(s).");

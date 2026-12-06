@@ -1,41 +1,33 @@
 using System.Collections.Generic;
-using UnityEditor;
-using UnityEditor.Build;
-using UnityEngine;
+using System.Linq;
 
 namespace VanhTran.PlatformSdk.Editor
 {
-    /// <summary>The "H5 release" PlayerSettings preset. Opt-in only: it runs from a menu item or an explicit CLI flag, never during a build.</summary>
+    /// <summary>
+    /// The "H5 release" PlayerSettings preset: the SAFE tier of <see cref="OptimizeTable"/>. Opt-in only: it runs from a menu item or an explicit
+    /// CLI flag, never during a build. It goes through <see cref="OptimizeEngine"/>, so it takes a snapshot and logs every old -> new value.
+    /// The Build Window's Apply adds the Aggressive rows the project ticked.
+    /// </summary>
     internal static class H5ReleasePreset
     {
-        static readonly NamedBuildTarget Target = NamedBuildTarget.WebGL;
+        public static IReadOnlyList<string> Describe() => OptimizeTable.InTier(OptimizeTier.Safe).Select(s => $"{s.Label}: {s.Target} ({s.Why})").ToList();
 
-        public static IReadOnlyList<string> Describe() => new[]
-        {
-            "Scripting backend: IL2CPP",
-            "Code optimization: Disk Size with LTO",
-            "Managed stripping level: High",
-            "Strip engine code: on",
-            "Exception support: Explicitly Thrown Exceptions Only (None aborts the player on a throw, catch never runs)",
-            "Data caching: on",
-            "Name files as hashes: on",
-            "Compression format: Disabled (portals/CDNs compress)",
-            "Development build: off",
-        };
+        public static void Apply() => OptimizeEngine.Default.Apply(true);
 
-        public static void Apply()
+        /// <summary>
+        /// CLI: -applyOptimize = Safe + the rows ticked in ProjectSettings/PlatformSdkOptimize.json; -applyH5Preset = Safe only.
+        /// Both snapshot and log old -> new. When both flags are given, -applyOptimize wins (it is a superset).
+        /// </summary>
+        internal static void ApplyFor(OptimizeEngine engine, bool preset, bool optimize)
         {
-            PlayerSettings.SetScriptingBackend(Target, ScriptingImplementation.IL2CPP);
-            UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSizeLTO;
-            PlayerSettings.SetManagedStrippingLevel(Target, ManagedStrippingLevel.High);
-            PlayerSettings.stripEngineCode = true;
-            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
-            PlayerSettings.WebGL.dataCaching = true;
-            PlayerSettings.WebGL.nameFilesAsHashes = true;
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            EditorUserBuildSettings.development = false;
-            AssetDatabase.SaveAssets();
-            Debug.Log("[PlatformSdk] Applied H5 release preset:\n  " + string.Join("\n  ", Describe()));
+            if (optimize)
+            {
+                engine.Apply(false);
+            }
+            else if (preset)
+            {
+                engine.Apply(true);
+            }
         }
     }
 }

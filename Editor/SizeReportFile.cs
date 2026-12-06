@@ -25,6 +25,8 @@ namespace VanhTran.PlatformSdk.Editor
         public bool passed;
         public string message;
         public string zip;
+        /// <summary>The Unity build mode this portal was packaged from: Disabled, Gzip or Brotli.</summary>
+        public string compression;
         public List<SizeFileEntry> files = new List<SizeFileEntry>();
     }
 
@@ -36,7 +38,7 @@ namespace VanhTran.PlatformSdk.Editor
         public const string LogMarker = "PSDK_SIZE_REPORT ";
         public List<SizePortalEntry> portals = new List<SizePortalEntry>();
 
-        public void Add(string portal, IReadOnlyList<ArtifactSize> artifacts, long totalBytes, long budgetBytes, string failure, string zip)
+        public void Add(string portal, IReadOnlyList<ArtifactSize> artifacts, long totalBytes, long budgetBytes, string failure, string zip, string compression = "")
         {
             portals.Add(new SizePortalEntry
             {
@@ -47,6 +49,7 @@ namespace VanhTran.PlatformSdk.Editor
                 passed = string.IsNullOrEmpty(failure),
                 message = failure ?? string.Empty,
                 zip = zip ?? string.Empty,
+                compression = compression ?? string.Empty,
                 files = artifacts.Select(a => new SizeFileEntry { name = a.Name, raw = a.Raw, gzip = a.Gzip, brotli = a.Brotli }).ToList(),
             });
         }
