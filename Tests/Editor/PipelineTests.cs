@@ -80,9 +80,11 @@ namespace VanhTran.PlatformSdk.Tests
             StringAssert.DoesNotContain(IndexHtmlGenerator.HeadMarker, html);
 
             PortalCatalog.TryGet("gamedistribution", out var gd);
-            var evil = IndexHtmlGenerator.Generate("<!--PSDK:HEAD-->", gd, new PortalSettings { id = "gamedistribution", gameId = "</script><b>" }, ScriptableObject.CreateInstance<PlatformSdkSettings>());
-            StringAssert.DoesNotContain("</script><b>", evil);
-            StringAssert.DoesNotContain("gamedistribution/main.min.js\"></script>", evil); // sdkTag false: adapter loads it
+            // A hostile id is now refused outright (it is not id-shaped); the escaping stays as a second line of defence.
+            Assert.Throws<System.InvalidOperationException>(() => IndexHtmlGenerator.Generate("<!--PSDK:HEAD-->", gd, new PortalSettings { id = "gamedistribution", gameId = "</script><b>" }, ScriptableObject.CreateInstance<PlatformSdkSettings>()));
+            var ok = IndexHtmlGenerator.Generate("<!--PSDK:HEAD-->", gd, new PortalSettings { id = "gamedistribution", gameId = "abc123" }, ScriptableObject.CreateInstance<PlatformSdkSettings>());
+            StringAssert.Contains("\"gameId\":\"abc123\"", ok);
+            StringAssert.DoesNotContain("gamedistribution/main.min.js\"></script>", ok); // sdkTag false: adapter loads it
         }
 
         [Test]

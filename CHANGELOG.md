@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Packaging rejects a missing, blank, `REPLACE_WITH*` or non-id `gameId` before any build (exit code 7, message names the portal and `PlatformSdkSettings.portals['<id>'].gameId`).
+- First interstitial grace: the minimum interstitial interval also covers the first ad, counted from page start (`firstInterstitialDelayMs`, default 30000, optional per-portal override in `portals.json`). Rewarded ads are never throttled.
+- CLI: `-portals all` = every portal enabled in `PlatformSdkSettings` (`portals.json` is the catalog); `-listPortals` writes `<out>/portals.json` and logs `PSDK_PORTALS <json>` (`{id, enabled, compression, configured}`); every package run writes `<out>/size-report.json` and logs `PSDK_SIZE_REPORT <json>`. The size budget comes only from `maxInitialMB` (and the portal's own cap).
+
 ## 0.1.0
 
 - Static `Platform` facade: init, loading, gameplay, interstitial, rewarded, happy time, string key-value storage, pause/mute events.

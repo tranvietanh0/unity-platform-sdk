@@ -5,7 +5,7 @@
 
   var Storage = (typeof module !== 'undefined' && module.exports && typeof require === 'function') ? require('./psdk-storage.js') : root.PsdkStorage;
   var DEFAULTS = {
-    portal: 'none', gameId: '', sdkUrl: '', minInterstitialSeconds: 30, flushDelayMs: 1000, storagePrefix: 'psdk:',
+    portal: 'none', gameId: '', sdkUrl: '', minInterstitialSeconds: 30, firstInterstitialDelayMs: 30000, flushDelayMs: 1000, storagePrefix: 'psdk:',
     scriptTimeoutMs: 30000, initTimeoutMs: 8000, cloudStorageTimeoutMs: 15000, adHoldInterstitialMs: 75000, adHoldRewardedMs: 180000, debug: false
   };
   var MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i;
@@ -18,7 +18,7 @@
     if (win && win.location && /[?&]psdk_debug=1/.test(win.location.search || '')) config.debug = true;
     var storage = Storage.createStorage({ config: config, log: log, setTimer: setTimer, clearTimer: clearTimer, getLocalStorage: env.getLocalStorage });
     var adapters = {}, listeners = [], adapter = null, info = null, initPromise = null, ctx = null;
-    var adBusy = false, lastAdEnd = -Infinity, life = { loadingFinished: false, gameplay: false };
+    var adBusy = false, lastAdEnd = -Infinity, pageStart = now(), life = { loadingFinished: false, gameplay: false };
     var sources = { pause: {}, mute: {} }, state = { pause: null, mute: null };
 
     function broadcast(name, value) { listeners.forEach(function (fn) { try { fn(name, value); } catch (e) { log.error('[PSDK] event listener failed', e); } }); }
@@ -129,7 +129,9 @@
     async function showAd(kind, placement) {
       if (!hasFeature(kind) || !adapter || typeof adapter[kind] !== 'function') return verdict('notShown', 'unsupported');
       if (adBusy) { log.warn('[PSDK] ad request ignored: another ad is running'); return verdict('notShown', 'busy'); }
-      if (kind === 'interstitial' && now() - lastAdEnd < config.minInterstitialSeconds * 1000) return verdict('notShown', 'cooldown');
+      // The minimum interval also covers the first interstitial (counted from page start); a negative delay means "use the default". Rewarded is never throttled.
+      var firstDelay = config.firstInterstitialDelayMs < 0 ? DEFAULTS.firstInterstitialDelayMs : config.firstInterstitialDelayMs;
+      if (kind === 'interstitial' && (now() - lastAdEnd < config.minInterstitialSeconds * 1000 || now() - pageStart < firstDelay)) return verdict('notShown', 'cooldown');
       adBusy = true;
       var holdMs = kind === 'rewarded' ? config.adHoldRewardedMs : config.adHoldInterstitialMs, holdTimer, result;
       // Safety net: a portal SDK that never calls back must not freeze the game.
