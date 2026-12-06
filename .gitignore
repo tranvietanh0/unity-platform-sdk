@@ -1,0 +1,14 @@
+# Local tooling, never part of the package
+.claude/
+.gk-module-summary.txt
+canonical-files.json
+plans/
+
+node_modules/
+*.log
+.DS_Store
+
+# Unity side-effects of the kit files in the package root
+canonical-files.json.meta
+plans.meta
+.gk-module-summary.txt.meta

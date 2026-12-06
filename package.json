@@ -1,0 +1,12 @@
+{
+  "name": "com.vanhtran.platform-sdk",
+  "version": "0.1.0",
+  "displayName": "VanhTran Platform SDK",
+  "description": "One Unity WebGL build, many H5 portals (Poki, CrazyGames, Playgama, Yandex, GameDistribution, GamePix, GameMonetize). Tiny portal-agnostic API plus a build-once, package-N pipeline.",
+  "unity": "6000.3",
+  "documentationUrl": "https://github.com/tranvietanh0/unity-platform-sdk#readme",
+  "changelogUrl": "https://github.com/tranvietanh0/unity-platform-sdk/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/tranvietanh0/unity-platform-sdk/blob/main/LICENSE",
+  "keywords": ["webgl", "h5", "poki", "crazygames", "playgama", "yandex", "ads"],
+  "author": { "name": "Tran Viet Anh" }
+}
