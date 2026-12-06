@@ -95,10 +95,15 @@ Batchmode:
 ```
 Unity -batchmode -nographics -projectPath <p> -buildTarget WebGL \
   -executeMethod VanhTran.PlatformSdk.Editor.PlatformBuild.BuildAndPackageCli -quit \
-  -portals poki,crazygames -out dist [-packageOnly] [-applyH5Preset]
+  -portals poki,crazygames|all -out dist [-packageOnly] [-applyH5Preset]
 ```
 
-Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal.
+`-portals all` (or no `-portals`) packages every portal enabled in `PlatformSdkSettings`; `portals.json` is the catalog. A portal with a missing, blank,
+`REPLACE_WITH*` or malformed `gameId` fails before building (exit 7). `-listPortals -out dist` prints `PSDK_PORTALS [{id, enabled, compression, configured}]`
+and writes `dist/portals.json`, so tooling never hard-codes the portal list. Each package run writes `dist/size-report.json` (per portal: initial and total bytes,
+budget, pass/fail, zip path, per-file raw/gzip/brotli) and logs it as one `PSDK_SIZE_REPORT <json>` line. The only budget setting is `maxInitialMB`.
+
+Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal, `7` invalid portal settings.
 
 Compression is chosen per portal (table above): one Unity build per distinct mode, at most two for the
 current catalog, reused by every portal sharing the mode. The Brotli build must be served with

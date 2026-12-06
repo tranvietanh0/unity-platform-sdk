@@ -35,6 +35,8 @@ namespace VanhTran.PlatformSdk.Editor
         public string sdkSyncReason;
         /// <summary>The build must use Name Files As Hashes (Poki).</summary>
         public bool requireHashedNames;
+        /// <summary>Portal-specific wait before the first interstitial (ms) when its docs differ from the 30 s default. -1 = default.</summary>
+        public int firstInterstitialDelayMs = -1;
     }
 
     [Serializable]

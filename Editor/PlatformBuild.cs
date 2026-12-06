@@ -8,7 +8,7 @@ using UnityEngine;
 namespace VanhTran.PlatformSdk.Editor
 {
     /// <summary>Build once per needed compression mode, then package every portal from the matching build.</summary>
-    public static class PlatformBuild
+    public static partial class PlatformBuild
     {
         /// <summary>
         /// Batchmode entry: -executeMethod VanhTran.PlatformSdk.Editor.PlatformBuild.BuildAndPackageCli -quit -portals a,b -out dist
@@ -41,14 +41,17 @@ namespace VanhTran.PlatformSdk.Editor
         internal static PlatformExitCode Run(BuildRequest request)
         {
             var settings = SettingsAsset.GetOrCreate();
+            if (request.ListPortals)
+            {
+                return ListPortals(settings, Path.GetFullPath(request.OutDir));
+            }
+
             if (request.ApplyPreset)
             {
                 H5ReleasePreset.Apply();
             }
 
-            var ids = request.Portals.Count > 0
-                ? request.Portals.Distinct().ToList()
-                : settings.portals.Where(p => p.enabled).Select(p => p.id).ToList();
+            var ids = PortalSelection.Resolve(request.Portals, settings);
             if (ids.Count == 0)
             {
                 Debug.LogError("[PlatformSdk] No portals selected. Enable some in PlatformSdkSettings or pass -portals a,b.");
@@ -60,6 +63,13 @@ namespace VanhTran.PlatformSdk.Editor
             {
                 Debug.LogError($"[PlatformSdk] Unknown portal id(s): {string.Join(", ", unknown)}. Known: {string.Join(", ", PortalCatalog.All.Select(p => p.id))}");
                 return PlatformExitCode.UnknownPortal;
+            }
+
+            var invalid = PortalSelection.Validate(ids, settings);
+            if (invalid.Count > 0)
+            {
+                invalid.ForEach(e => Debug.LogError($"[PlatformSdk] {e}"));
+                return PlatformExitCode.InvalidSettings;
             }
 
             var outDir = Path.GetFullPath(request.OutDir);
@@ -77,44 +87,6 @@ namespace VanhTran.PlatformSdk.Editor
             }
 
             return PackageAll(plan, ids, outDir, settings, PlayerSettings.productName, PlayerSettings.bundleVersion);
-        }
-
-        internal static PlatformExitCode PackageAll(System.Collections.Generic.Dictionary<WebBuildCompression, System.Collections.Generic.List<string>> plan,
-            System.Collections.Generic.List<string> ids, string outDir, PlatformSdkSettings settings, string gameName, string version)
-        {
-            var result = PlatformExitCode.Ok;
-            foreach (var pair in plan)
-            {
-                var buildDir = BuildDir(outDir, pair.Key);
-                foreach (var id in pair.Value.OrderBy(i => ids.IndexOf(i)))
-                {
-                    var profile = Profile(id);
-                    try
-                    {
-                        var staged = PlatformPackager.Stage(buildDir, outDir, gameName, version, profile, PortalSetting(settings, id), settings);
-                        var artifacts = SizeReport.Measure(Path.Combine(staged.PortalDir, "Build"));
-                        var budget = SizeReport.EffectiveBudgetBytes(settings.maxInitialMB, profile.maxInitialMB);
-                        Debug.Log(SizeReport.Format(id, artifacts, staged.TotalBytes, budget));
-                        // The zip is written only after the gate passes: a rejected archive must not exist for an uploader to pick up.
-                        if (BudgetGate.Check(profile, settings, artifacts, staged.TotalBytes, out var message) != PlatformExitCode.Ok)
-                        {
-                            Debug.LogError($"[PlatformSdk] {message} No zip written.");
-                            result = PlatformExitCode.OverBudget;
-                            continue;
-                        }
-
-                        PlatformPackager.WriteZip(staged);
-                        Debug.Log($"[PlatformSdk] zip: {staged.ZipPath} ({new FileInfo(staged.ZipPath).Length:N0} bytes)");
-                    }
-                    catch (Exception e) when (e is IOException || e is InvalidOperationException)
-                    {
-                        Debug.LogError($"[PlatformSdk] Packaging '{id}' failed: {e.Message}");
-                        return PlatformExitCode.PackageFailed;
-                    }
-                }
-            }
-
-            return result;
         }
 
         /// <summary>True when any portal of a build group requires Name Files As Hashes (Poki).</summary>

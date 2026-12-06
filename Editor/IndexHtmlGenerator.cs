@@ -16,6 +16,7 @@ namespace VanhTran.PlatformSdk.Editor
             public string gameId;
             public string sdkUrl;
             public float minInterstitialSeconds;
+            public int firstInterstitialDelayMs;
         }
 
         public static string Generate(string builtIndexHtml, PortalProfile profile, PortalSettings portal, PlatformSdkSettings settings)
@@ -25,9 +26,9 @@ namespace VanhTran.PlatformSdk.Editor
                 throw new InvalidOperationException($"index.html has no {HeadMarker}. Build with the PlatformSdk WebGL template (Tools/Platform SDK/Install WebGL Template).");
             }
 
-            if (profile.needsGameId && string.IsNullOrWhiteSpace(portal?.gameId))
+            if (PortalSelection.Validate(profile, portal) is string invalid)
             {
-                throw new InvalidOperationException($"Portal '{profile.id}' needs a gameId: set it in PlatformSdkSettings.");
+                throw new InvalidOperationException(invalid);
             }
 
             var config = new PsdkConfigDto
@@ -36,6 +37,7 @@ namespace VanhTran.PlatformSdk.Editor
                 gameId = portal?.gameId ?? string.Empty,
                 sdkUrl = profile.sdkUrl,
                 minInterstitialSeconds = settings.minInterstitialSeconds,
+                firstInterstitialDelayMs = profile.firstInterstitialDelayMs,
             };
 
             // "<" is escaped so a hostile gameId cannot close the script element.

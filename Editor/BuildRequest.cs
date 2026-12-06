@@ -12,6 +12,7 @@ namespace VanhTran.PlatformSdk.Editor
         PackageFailed = 4,
         OverBudget = 5,
         UnknownPortal = 6,
+        InvalidSettings = 7,
     }
 
     internal sealed class BuildRequest
@@ -20,8 +21,9 @@ namespace VanhTran.PlatformSdk.Editor
         public string OutDir = "dist";
         public bool PackageOnly;
         public bool ApplyPreset;
+        public bool ListPortals;
 
-        /// <summary>Parses "-portals a,b -out dir [-packageOnly] [-applyH5Preset]". Unknown arguments are ignored (Unity passes its own).</summary>
+        /// <summary>Parses "-portals a,b|all -out dir [-packageOnly] [-applyH5Preset] [-listPortals]". Unknown arguments are ignored (Unity passes its own).</summary>
         public static bool TryParse(string[] args, out BuildRequest request, out string error)
         {
             request = new BuildRequest();
@@ -52,6 +54,9 @@ namespace VanhTran.PlatformSdk.Editor
                         break;
                     case "-applyH5Preset":
                         request.ApplyPreset = true;
+                        break;
+                    case "-listPortals":
+                        request.ListPortals = true;
                         break;
                 }
             }

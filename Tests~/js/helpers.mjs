@@ -39,7 +39,7 @@ export function fakeEnv(config = {}, extra = {}) {
       now: () => clock.t,
       getLocalStorage: () => storage,
       loadScript: async (url) => { scripts.push(url); },
-      config: { flushDelayMs: 5, scriptTimeoutMs: 200, ...config },
+      config: { flushDelayMs: 5, scriptTimeoutMs: 200, firstInterstitialDelayMs: 0, ...config },
       ...extra,
     },
   };
