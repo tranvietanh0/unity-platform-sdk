@@ -1,1 +1,152 @@
-# unity-platform-sdk
+# VanhTran Platform SDK
+
+One Unity WebGL game, many H5 portals. The C# game code never knows which portal it runs on:
+build once, then package the same build for Poki, CrazyGames, Playgama, Yandex, GameDistribution,
+GamePix and GameMonetize. Zero package dependencies (async uses Unity 6 `Awaitable`).
+
+Package `com.vanhtran.platform-sdk`, Unity 6000.3+, namespace `VanhTran.PlatformSdk`.
+
+## Install
+
+`Packages/manifest.json`:
+
+```json
+"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.1.0"
+```
+
+## Quick start (the whole API)
+
+```csharp
+using VanhTran.PlatformSdk;
+
+await Platform.InitAsync();                       // 1. once, first. Never throws.
+// ... load the game ...
+Platform.LoadingFinished();                       // 2. game is playable
+Platform.GameplayStart();                         // 3. player is playing (Stop when menu/level end)
+if (await Platform.ShowInterstitialAsync("level_end")) { /* ad was shown */ }   // between levels
+if (await Platform.ShowRewardedAsync("revive"))      GiveReward();              // true only if earned
+if (Platform.Supports(PlatformFeature.Rewarded))     ShowRewardButton();
+Platform.SetString("save", json); var s = Platform.GetString("save", "{}");     // sync storage
+Platform.PauseChanged += paused => { /* tab hidden / ad */ };                   // optional
+```
+
+The SDK pauses audio and `Time.timeScale` during ads and wraps them in `GameplayStop`/`GameplayStart`
+by itself. Read `Documentation~/AI-GUIDE.md` before writing game code.
+
+## Public API
+
+| Member | Meaning |
+|---|---|
+| `static PlatformInfo Platform.Info` | `Id`, `Features`, `Language`, `IsMobile`, `IsInitialized` |
+| `Awaitable Platform.InitAsync()` | idempotent; awaits the portal SDK init the loader already started |
+| `LoadingFinished()`, `GameplayStart()`, `GameplayStop()` | lifecycle signals (start/stop are idempotent pairs) |
+| `Awaitable<bool> ShowInterstitialAsync(string placement = null)` | false if unavailable, blocked, throttled |
+| `Awaitable<bool> ShowRewardedAsync(string placement = null)` | true only if the reward was earned |
+| `HappyTime(float intensity = 0.5f)` | celebration hint, portals that support it use it |
+| `bool Supports(PlatformFeature f)` | `Interstitial, Rewarded, HappyTime, CloudSave, User, Leaderboard, Purchase` (the last three are flags only in 0.1) |
+| `AdOutcome LastAdOutcome`, `string LastAdReason` | what the last ad request really did (see below) |
+| `GetString / SetString / DeleteKey` | synchronous string storage (portal data module or localStorage, PlayerPrefs in the Editor) |
+| `event Action<bool> PauseChanged, MuteChanged` | tab hidden, portal pause, ads |
+
+Pause and mute: `AudioListener.pause` covers Unity audio only. Audio you create in your own JavaScript
+(a custom WebAudio graph) must listen to `MuteChanged` yourself.
+
+## Portals
+
+| id | SDK | Storage | Interstitial result | Rewarded | Unity build compression |
+|---|---|---|---|---|---|
+| `none` | - | localStorage | never shown | no | any (rides another build) |
+| `poki` | `poki-sdk.js` | localStorage (about 1 MB mirrored, error logged above it) | `Undetermined`: `commercialBreak` gives no impression signal | yes | Disabled + hashed file names |
+| `crazygames` | SDK v3 | portal data (one JSON item, 1 MiB; falls back to localStorage if "Progress Save" is off) | yes | yes | Brotli (CrazyGames supports only compressed builds) |
+| `playgama` | Playgama Bridge | portal storage | yes (Bridge enforces 60 s) | yes (only the `rewarded` state grants) | Disabled (unknown, overridable) |
+| `yandex` | `/sdk.js` | player data (90 writes / 5 min budget) | yes | yes | Disabled (unknown, overridable) |
+| `gamedistribution` | `main.min.js` | localStorage | yes | yes (tick rewarded on the GD dashboard) | Disabled (unknown, overridable) |
+| `gamepix` | SDK v3 | localStorage | `Undetermined` | yes | Disabled (unknown, overridable) |
+| `gamemonetize` | `sdk.js` | localStorage | yes | no | Disabled (unknown, overridable) |
+
+Per portal compression lives in `Web~/portals.json` and can be overridden per portal in the settings
+asset. All portals together need at most two Unity builds (Disabled and Brotli); a portal with no
+preference rides an existing build.
+
+Ad results: the public methods return `bool`, `true` only for a confirmed impression / earned reward.
+`Platform.LastAdOutcome` (`Shown`, `NotShown`, `Undetermined`) and `Platform.LastAdReason`
+(`noFill`, `adblock`, `cooldown`, `notEnabled`, `notRewarded`, `error`, `busy`, `unsupported`, `unknown`) say what really happened;
+CrazyGames error codes map to their own reasons.
+
+Local ad testing: GameDistribution shows no ads off-portal; open the page with `?psdk_debug=1` (sets
+`advertisementSettings.debug`) or call `gdsdk.openConsole()`. CrazyGames: `?useLocalSdk=true`. GamePix:
+`?gpx_ad=success`. Poki: no official local mode.
+
+Portal facts live in `Web~/portals.json` (single source of truth for the packager).
+
+## Build and package
+
+1. Open `Tools/Platform SDK/Select Settings`: enable portals, set `gameId` where required.
+2. Optional, opt-in: `Tools/Platform SDK/Apply H5 Release Preset` (IL2CPP, Disk Size LTO, High stripping,
+   no exceptions, data caching, hashed file names, compression Disabled, no development build).
+3. `Tools/Platform SDK/Build & Package All` (or `Package Only (last build)`).
+
+Output in `dist/`: `dist/<portal>/` (index.html, `Build/`, `psdk-core.js`, `adapter-<portal>.js`) and
+`dist/<game>-<portal>-<version>.zip`, then a size report (raw, gzip and brotli estimates per file; the
+initial download is the brotli estimate for uncompressed builds). Over budget fails the run.
+
+Batchmode:
+
+```
+Unity -batchmode -nographics -projectPath <p> -buildTarget WebGL \
+  -executeMethod VanhTran.PlatformSdk.Editor.PlatformBuild.BuildAndPackageCli -quit \
+  -portals poki,crazygames -out dist [-packageOnly] [-applyH5Preset]
+```
+
+Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal.
+
+Compression is chosen per portal (table above): one Unity build per distinct mode, at most two for the
+current catalog, reused by every portal sharing the mode. The Brotli build must be served with
+`Content-Encoding: br` (CrazyGames does).
+
+The WebGL template is copied into `Assets/WebGLTemplates/PlatformSdk` (Unity cannot load templates
+from a package path) and refreshed whenever the packaged copy changes.
+
+## JS adapter contract
+
+`Web~/psdk-core.js` defines `window.PSDK`; an adapter `Web~/adapters/adapter-<id>.js` calls
+`PSDK.register(adapter)`:
+
+```js
+{ id, features: ['interstitial','rewarded','happyTime','cloudSave'],
+  init(ctx) -> Promise<{language?, mobile?, features?, storageQuotaBytes?}>,   // starts with the page, parallel to the Unity download
+  loadingStart?(), loadingProgress?(p01), loadingFinished?(), gameplayStart?(), gameplayStop?(),
+  interstitial?(placement) / rewarded?(placement) -> Promise<boolean | { outcome: 'shown'|'notShown'|'undetermined', reason? }>, happyTime?(x),
+  storage?: { load() -> Promise<{key:string}>, save(snapshot) -> Promise } }
+// ctx = { config, emit(name, value), log, waitFor(fn, ms), loadScript(url), setTimer, clearTimer, now }
+```
+
+Core defaults: localStorage storage (debounced, flushed on `pagehide` and when the tab hides), ads resolve
+`false`, `visibilitychange` emits `pause`, minimum interstitial interval, a 5 minute ad hold limit so a
+portal SDK that never answers cannot freeze the game, a failed portal init degrades (logged) instead of crashing.
+Add a portal by adding an entry to `portals.json`, an adapter file, and a node test.
+
+## Tests
+
+- JS: `node --test "Tests~/js/*.test.mjs"` (fake portal SDKs).
+- C#: Unity Test Runner, EditMode, assembly `VanhTran.PlatformSdk.Tests.Editor` (add the package to `testables`).
+
+## Unverified
+
+Open questions from the official-doc research (2026-12-06). Each is also marked `// UNVERIFIED` in the code where it matters:
+
+1. CrazyGames: whether the 50 MB "initial download" is measured compressed or raw (the size report prints both).
+2. Yandex, GameDistribution, GamePix, GameMonetize: compression / decompression-fallback handling and size caps (default Disabled, overridable).
+3. GamePix: acceptance of a raw WebGL zip versus the `.gpx` plugin output.
+4. GameMonetize: no rewarded API found; whether `onEvent` or `pauseGame/resumeGame` is authoritative (both are registered).
+5. Poki: official local-QA method; Unity exception-support setting (their page contradicts itself); exact placement of the `<!-- poki include body -->` markers (wrapped around the page body here).
+6. GameDistribution: numeric ad interval and payout minimum; `showAd()` resolve payload.
+7. Playgama: return values of `show*()`, storage size limits, acceptance of `gameplay_started/stopped` (not used: `level_*` messages are), whether an empty `playgama-bridge-config.json` is accepted, value semantics of `PAUSE_STATE_CHANGED` / `AUDIO_STATE_CHANGED`.
+8. Y8: not implemented in 0.1.
+9. Yandex: `environment.tld`; exact `deviceInfo` fields; the `callbacks` wrapper key of the ad calls is taken from the docs example, not byte-checked.
+
+Portal behaviour is also reasoned from vendor docs and SDK sources, not from a live portal review.
+
+## License
+
+MIT, see `LICENSE`.

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <!--PSDK:HEAD-->
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+    #unity-canvas { display: block; width: 100%; height: 100%; background: #000; }
+    #psdk-loading { position: absolute; left: 50%; top: 50%; width: min(60vw, 320px); transform: translate(-50%, -50%); }
+    #psdk-bar { height: 6px; background: #333; border-radius: 3px; overflow: hidden; }
+    #psdk-fill { width: 0; height: 100%; background: #fff; }
+    #psdk-error { display: none; color: #fff; font: 14px sans-serif; text-align: center; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="psdk-loading">
+    <div id="psdk-bar"><div id="psdk-fill"></div></div>
+    <div id="psdk-error"></div>
+  </div>
+  <script>
+    (function () {
+      var buildUrl = "Build";
+      var canvas = document.getElementById("unity-canvas");
+      var config = {
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if MEMORY_FILENAME
+        memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+      };
+      var fill = document.getElementById("psdk-fill");
+
+      function fail(message) {
+        var box = document.getElementById("psdk-error");
+        box.textContent = message;
+        box.style.display = "block";
+        console.error("[PSDK] " + message);
+      }
+
+      var script = document.createElement("script");
+      script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      script.onerror = function () { fail("Failed to load the game."); };
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          fill.style.width = (progress * 100) + "%";
+          if (window.PSDK) window.PSDK.loadingProgress(progress);
+        }).then(function () {
+          document.getElementById("psdk-loading").style.display = "none";
+        }).catch(function (e) { fail(String((e && e.message) || e)); });
+      };
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>
