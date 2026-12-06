@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Fix: the installed `Assets/WebGLTemplates/PlatformSdk/index.html` was reported as "has local edits" (and never updated) when it differed from the packaged template only by line endings, which git `autocrlf` on Windows causes on either side. The installer now compares and hashes LF-normalized text, writes the copy as LF, accepts a stored hash written by 0.2.0 in any line-ending form, and records the hash when the copy already equals the packaged template. A real edit is still kept, with the warning.
+- `.gitattributes`: `Web~/** text eol=lf`, so the shipped web payload is LF on every checkout.
+
 ## 0.2.0
 
 - **Build Window** (`Tools/Platform SDK/Build Window`, UI Toolkit): max WebGL optimize with a live "Optimized / N settings differ" badge, a diff list (setting, current -> target, why) shown before anything changes, and Revert (previous values kept in `Library/PlatformSdk/optimize-snapshot.json`); portal checklist (enable, compression override, `gameId` fields, inline warnings); Build & Package with a cancellable progress bar; result table from `size-report.json` (portal, compression, initial MB, zip MB, budget gate) with open folder / open zip / copy path.

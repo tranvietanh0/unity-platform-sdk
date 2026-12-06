@@ -1,0 +1,2 @@
+# Web~ is shipped to users and copied into projects verbatim: LF everywhere, whatever core.autocrlf says.
+Web~/** text eol=lf

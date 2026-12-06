@@ -11,7 +11,7 @@ Package `com.vanhtran.platform-sdk`, Unity 6000.3+, namespace `VanhTran.Platform
 `Packages/manifest.json`:
 
 ```json
-"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.2.0"
+"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.2.1"
 ```
 
 ## Quick start (the whole API)

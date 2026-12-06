@@ -19,6 +19,8 @@ namespace VanhTran.PlatformSdk.Editor
     /// Unity only accepts WebGL templates from Assets/WebGLTemplates (PROJECT:) or the Editor install,
     /// never from a package path. So the package template is copied into the project. A copy the user has edited
     /// is never overwritten silently: the installer remembers the hash of what it wrote and keeps edits unless forced.
+    /// Line endings never count as an edit (git autocrlf rewrites them on checkout, on either side): text is compared and
+    /// hashed LF-normalized and the copy is written LF. A UTF-8 BOM is dropped by File.ReadAllText.
     /// </summary>
     internal static class WebTemplateInstaller
     {
@@ -45,7 +47,7 @@ namespace VanhTran.PlatformSdk.Editor
 
         internal static TemplateInstallResult Install(string folder, string sourceFile, bool force)
         {
-            var source = File.ReadAllText(sourceFile);
+            var source = NormalizeLineEndings(File.ReadAllText(sourceFile));
             var target = Path.Combine(folder, "index.html");
             var hashPath = Path.Combine(folder, HashFile);
             if (!File.Exists(target))
@@ -53,14 +55,15 @@ namespace VanhTran.PlatformSdk.Editor
                 return Write(folder, target, hashPath, source, TemplateInstallResult.Installed);
             }
 
-            var existing = File.ReadAllText(target);
+            var existingRaw = File.ReadAllText(target);
+            var existing = NormalizeLineEndings(existingRaw);
             if (existing == source)
             {
+                File.WriteAllText(hashPath, Hash(existing)); // equal to the shipped copy, so known unmodified: record it for the next update
                 return TemplateInstallResult.Unchanged;
             }
 
-            var untouched = File.Exists(hashPath) && File.ReadAllText(hashPath).Trim() == Hash(existing);
-            if (untouched)
+            if (IsUntouched(hashPath, existingRaw, existing))
             {
                 return Write(folder, target, hashPath, source, TemplateInstallResult.Updated);
             }
@@ -81,6 +84,20 @@ namespace VanhTran.PlatformSdk.Editor
             File.WriteAllText(hashPath, Hash(source));
             return result;
         }
+
+        // 0.2.0 hashed the text exactly as written (CRLF or LF), so a stored hash may match any of these forms.
+        static bool IsUntouched(string hashPath, string raw, string normalized)
+        {
+            if (!File.Exists(hashPath))
+            {
+                return false;
+            }
+
+            var stored = File.ReadAllText(hashPath).Trim();
+            return stored == Hash(normalized) || stored == Hash(raw) || stored == Hash(normalized.Replace("\n", "\r\n"));
+        }
+
+        static string NormalizeLineEndings(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
         static string Hash(string text)
         {
