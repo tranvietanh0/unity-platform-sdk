@@ -62,7 +62,7 @@ test('gamedistribution: GD_OPTIONS before script load, pause/mute events, ad res
   await b.psdk.init();
   assert.equal(g.GD_OPTIONS.gameId, 'game123');
   assert.deepEqual(b.scripts, ['https://sdk.test/gamedistribution.js']);
-  assert.equal(await call(b, 'interstitial', {}), true);
+  assert.equal(await call(b, 'interstitial', {}), false, 'a resolved GD showAd is not an impression (undetermined)');
   assert.deepEqual(b.events.slice(0, 4), [['pause', true], ['mute', true], ['pause', false], ['mute', false]]);
   assert.equal(await call(b, 'rewarded', {}), true);
 });
@@ -138,7 +138,7 @@ test('ads answer a tri-state verdict: poki and gamepix interstitials are undeter
   const pk = boot('poki', { PokiSDK: { init: async () => {}, commercialBreak: async () => {}, rewardedBreak: async () => false } });
   await pk.psdk.init();
   assert.deepEqual(await callAd(pk, 'interstitial'), { shown: false, outcome: 'undetermined', reason: 'noImpressionSignal' });
-  assert.equal((await callAd(pk, 'rewarded')).outcome, 'undetermined');
+  assert.equal((await callAd(pk, 'rewarded')).outcome, 'notShown');
   const gp = boot('gamepix', gamepix().g);
   await gp.psdk.init();
   assert.equal((await callAd(gp, 'interstitial')).outcome, 'undetermined');
@@ -173,7 +173,7 @@ test('gamemonetize: onEvent and pauseGame/resumeGame feed one idempotent switch'
   assert.deepEqual(b.events, [['pause', true], ['mute', true], ['pause', false], ['mute', false]]);
 });
 
-test('poki: gameplay events are dropped while an ad runs', async () => {
+test('poki: gameplay events are held while an ad runs (no SDK events during an ad) and replayed after', async () => {
   let release; const calls = [];
   const g = { PokiSDK: { init: async () => {}, gameplayStart: () => calls.push('start'), gameplayStop: () => calls.push('stop'), commercialBreak: () => new Promise((r) => { release = r; }) } };
   const b = boot('poki', g);
@@ -182,7 +182,7 @@ test('poki: gameplay events are dropped while an ad runs', async () => {
   await call(b, 'gameplayStart'); await call(b, 'gameplayStop');
   release(); await ad;
   await call(b, 'gameplayStart');
-  assert.deepEqual(calls, ['start']);
+  assert.deepEqual(calls, ['stop', 'start'], 'events requested during the ad are replayed after it');
 });
 
 test('init timeout: a portal SDK that never answers degrades instead of hanging', async () => {

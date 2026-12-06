@@ -37,8 +37,8 @@
       features: ['interstitial', 'rewarded', 'happyTime', 'cloudSave'],
       init: function (c) {
         ctx = c;
-        if (!g.CrazyGames || !g.CrazyGames.SDK) throw new Error('CrazyGames SDK global missing');
-        return Promise.resolve(sdk().init()).then(function () {
+        // The packaged page loads the SDK async (Unity download is not blocked): wait for the global.
+        return ctx.waitFor(function () { return g.CrazyGames && g.CrazyGames.SDK; }).then(function () { return sdk().init(); }).then(function () {
           // The data module needs "Progress Save" enabled on the developer portal; otherwise it reports dataModuleDisabled.
           try { sdk().data.getItem(STORE_KEY); } catch (e) {
             ctx.log.error('[PSDK] CrazyGames data module unavailable (' + String((e && (e.code || e.message)) || e) + '); enable Progress Save on the portal. Falling back to localStorage.');

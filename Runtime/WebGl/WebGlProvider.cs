@@ -13,6 +13,7 @@ namespace VanhTran.PlatformSdk
 
         public event Action<bool> PauseRequested;
         public event Action<bool> MuteRequested;
+        public event Action<PlatformFeature> FeaturesChanged;
 
         public WebGlProvider()
         {
@@ -112,8 +113,13 @@ namespace VanhTran.PlatformSdk
             }
 
             var name = payload.Substring(0, split);
-            var value = payload.Substring(split + 1) == "true";
-            if (name == "pause")
+            var raw = payload.Substring(split + 1);
+            var value = raw == "true";
+            if (name == "features")
+            {
+                FeaturesChanged?.Invoke(PlatformParsing.ParseFeatures(JsonUtility.FromJson<FeaturesDto>(raw).features));
+            }
+            else if (name == "pause")
             {
                 PauseRequested?.Invoke(value);
             }

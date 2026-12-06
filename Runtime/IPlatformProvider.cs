@@ -19,6 +19,9 @@ namespace VanhTran.PlatformSdk
         /// <summary>Raised when the portal asks the game to mute (true) or unmute (false).</summary>
         event Action<bool> MuteRequested;
 
+        /// <summary>Raised when the portal SDK answered after the init timeout and its features became available.</summary>
+        event Action<PlatformFeature> FeaturesChanged;
+
         Awaitable<PlatformInfo> InitAsync();
         void LoadingFinished();
         void GameplayStart();

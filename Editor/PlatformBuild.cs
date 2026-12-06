@@ -69,22 +69,20 @@ namespace VanhTran.PlatformSdk.Editor
                 WebTemplateInstaller.EnsureInstalled();
                 foreach (var mode in plan.Keys.OrderBy(k => k))
                 {
-                    if (!Build(mode, BuildDir(outDir, mode)))
+                    if (!Build(mode, BuildDir(outDir, mode), NeedsHashedNames(plan[mode])))
                     {
                         return PlatformExitCode.BuildFailed;
                     }
                 }
             }
 
-            return PackageAll(plan, ids, outDir, settings);
+            return PackageAll(plan, ids, outDir, settings, PlayerSettings.productName, PlayerSettings.bundleVersion);
         }
 
-        static PlatformExitCode PackageAll(System.Collections.Generic.Dictionary<WebBuildCompression, System.Collections.Generic.List<string>> plan,
-            System.Collections.Generic.List<string> ids, string outDir, PlatformSdkSettings settings)
+        internal static PlatformExitCode PackageAll(System.Collections.Generic.Dictionary<WebBuildCompression, System.Collections.Generic.List<string>> plan,
+            System.Collections.Generic.List<string> ids, string outDir, PlatformSdkSettings settings, string gameName, string version)
         {
             var result = PlatformExitCode.Ok;
-            var gameName = PlayerSettings.productName;
-            var version = PlayerSettings.bundleVersion;
             foreach (var pair in plan)
             {
                 var buildDir = BuildDir(outDir, pair.Key);
@@ -93,23 +91,20 @@ namespace VanhTran.PlatformSdk.Editor
                     var profile = Profile(id);
                     try
                     {
-                        var packaged = PlatformPackager.Package(buildDir, outDir, gameName, version, profile, PortalSetting(settings, id), settings);
-                        var artifacts = SizeReport.Measure(Path.Combine(packaged.PortalDir, "Build"));
+                        var staged = PlatformPackager.Stage(buildDir, outDir, gameName, version, profile, PortalSetting(settings, id), settings);
+                        var artifacts = SizeReport.Measure(Path.Combine(staged.PortalDir, "Build"));
                         var budget = SizeReport.EffectiveBudgetBytes(settings.maxInitialMB, profile.maxInitialMB);
-                        Debug.Log(SizeReport.Format(id, artifacts, packaged.TotalBytes, budget) + $"\n  zip: {packaged.ZipPath} ({new FileInfo(packaged.ZipPath).Length:N0} bytes)");
-                        var initial = SizeReport.InitialBytes(artifacts);
-                        if (budget > 0 && initial > budget)
+                        Debug.Log(SizeReport.Format(id, artifacts, staged.TotalBytes, budget));
+                        // The zip is written only after the gate passes: a rejected archive must not exist for an uploader to pick up.
+                        if (BudgetGate.Check(profile, settings, artifacts, staged.TotalBytes, out var message) != PlatformExitCode.Ok)
                         {
-                            Debug.LogError($"[PlatformSdk] '{id}' initial download {initial / (double)SizeReport.Mb:0.00} MB exceeds budget {budget / SizeReport.Mb} MB.");
+                            Debug.LogError($"[PlatformSdk] {message} No zip written.");
                             result = PlatformExitCode.OverBudget;
+                            continue;
                         }
 
-                        var totalCap = profile.maxTotalMB * SizeReport.Mb;
-                        if (profile.maxTotalMB > 0 && packaged.TotalBytes > totalCap)
-                        {
-                            Debug.LogError($"[PlatformSdk] '{id}' total size {packaged.TotalBytes / (double)SizeReport.Mb:0.00} MB exceeds portal cap {profile.maxTotalMB} MB.");
-                            result = PlatformExitCode.OverBudget;
-                        }
+                        PlatformPackager.WriteZip(staged);
+                        Debug.Log($"[PlatformSdk] zip: {staged.ZipPath} ({new FileInfo(staged.ZipPath).Length:N0} bytes)");
                     }
                     catch (Exception e) when (e is IOException || e is InvalidOperationException)
                     {
@@ -122,7 +117,10 @@ namespace VanhTran.PlatformSdk.Editor
             return result;
         }
 
-        static bool Build(WebBuildCompression mode, string buildDir)
+        /// <summary>True when any portal of a build group requires Name Files As Hashes (Poki).</summary>
+        internal static bool NeedsHashedNames(System.Collections.Generic.IEnumerable<string> ids) => ids.Any(id => Profile(id)?.requireHashedNames == true);
+
+        static bool Build(WebBuildCompression mode, string buildDir, bool hashedNames)
         {
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0)
@@ -137,7 +135,12 @@ namespace VanhTran.PlatformSdk.Editor
             }
 
             var previous = PlayerSettings.WebGL.compressionFormat;
+            var previousHashed = PlayerSettings.WebGL.nameFilesAsHashes;
             PlayerSettings.WebGL.compressionFormat = ToUnity(mode);
+            if (hashedNames)
+            {
+                PlayerSettings.WebGL.nameFilesAsHashes = true; // a portal of this group (Poki) requires it
+            }
             try
             {
                 Debug.Log($"[PlatformSdk] Unity WebGL build, compression {mode} -> {buildDir}");
@@ -160,6 +163,7 @@ namespace VanhTran.PlatformSdk.Editor
             finally
             {
                 PlayerSettings.WebGL.compressionFormat = previous;
+                PlayerSettings.WebGL.nameFilesAsHashes = previousHashed;
             }
         }
 

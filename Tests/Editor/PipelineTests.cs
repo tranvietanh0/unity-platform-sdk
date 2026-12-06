@@ -74,7 +74,7 @@ namespace VanhTran.PlatformSdk.Tests
             PortalCatalog.TryGet("poki", out var poki);
             var html = IndexHtmlGenerator.Generate("<head><!--PSDK:HEAD--></head><body></body>", poki, new PortalSettings { id = "poki" }, ScriptableObject.CreateInstance<PlatformSdkSettings>());
             StringAssert.Contains("\"portal\":\"poki\"", html);
-            StringAssert.Contains("<script src=\"https://game-cdn.poki.com/scripts/v2/poki-sdk.js\"></script>", html);
+            StringAssert.Contains("<script src=\"https://game-cdn.poki.com/scripts/v2/poki-sdk.js\" async></script>", html);
             StringAssert.Contains("psdk-core.js", html);
             StringAssert.Contains("adapter-poki.js", html);
             StringAssert.DoesNotContain(IndexHtmlGenerator.HeadMarker, html);

@@ -21,6 +21,9 @@ namespace VanhTran.PlatformSdk.Tests
 
         public event Action<bool> PauseRequested;
         public event Action<bool> MuteRequested;
+        public event Action<PlatformFeature> FeaturesChanged;
+
+        public void RaiseFeatures(PlatformFeature features) => FeaturesChanged?.Invoke(features);
 
         public void RaisePause(bool value) => PauseRequested?.Invoke(value);
 

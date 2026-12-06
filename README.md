@@ -104,12 +104,17 @@ Compression is chosen per portal (table above): one Unity build per distinct mod
 current catalog, reused by every portal sharing the mode. The Brotli build must be served with
 `Content-Encoding: br` (CrazyGames does).
 
+Portal SDK script tags are `async` so the Unity download starts at once and adapters wait for the global; a portal that needs a
+synchronous tag says why in `portals.json` (`sdkSync` + `sdkSyncReason`: GamePix and Playgama). Poki requires hashed file names: the build
+sets Name Files As Hashes for any build group containing it and the packager refuses a Poki zip without them. The zip is written only after
+the size gate passes. A WebGL template you edited locally is never overwritten silently (the menu item forces it).
+
 The WebGL template is copied into `Assets/WebGLTemplates/PlatformSdk` (Unity cannot load templates
 from a package path) and refreshed whenever the packaged copy changes.
 
 ## JS adapter contract
 
-`Web~/psdk-core.js` defines `window.PSDK`; an adapter `Web~/adapters/adapter-<id>.js` calls
+`Web~/psdk-storage.js` (key-value mirror) and `Web~/psdk-core.js` define `window.PSDK`; an adapter `Web~/adapters/adapter-<id>.js` calls
 `PSDK.register(adapter)`:
 
 ```js
@@ -122,13 +127,16 @@ from a package path) and refreshed whenever the packaged copy changes.
 ```
 
 Core defaults: localStorage storage (debounced, flushed on `pagehide` and when the tab hides), ads resolve
-`false`, `visibilitychange` emits `pause`, minimum interstitial interval, a 5 minute ad hold limit so a
-portal SDK that never answers cannot freeze the game, a failed portal init degrades (logged) instead of crashing.
+`false`, `visibilitychange` emits `pause`, minimum interstitial interval, ad hold limits (75 s interstitial, 180 s rewarded, plus a C# ceiling of 90 s / 200 s that always restores `Time.timeScale`, audio and pause) so a
+portal SDK that never answers cannot freeze the game, ref-counted pause/mute (tab, portal, ad) with replay to late subscribers,
+an init timeout that degrades (logged, no features reported) and still attaches the portal when its SDK answers late. For cloud-save portals
+(crazygames, yandex, playgama) writes made while the portal is late are buffered in memory, never sent to localStorage, and merged into the
+portal store when it answers.
 Add a portal by adding an entry to `portals.json`, an adapter file, and a node test.
 
 ## Tests
 
-- JS: `node --test "Tests~/js/*.test.mjs"` (fake portal SDKs).
+- JS: `node --test --test-timeout=10000 "Tests~/js/*.test.mjs"` (fake portal SDKs). Always pass `--test-timeout`: a removed timeout must fail a test, not hang the runner.
 - C#: Unity Test Runner, EditMode, assembly `VanhTran.PlatformSdk.Tests.Editor` (add the package to `testables`).
 
 ## Unverified

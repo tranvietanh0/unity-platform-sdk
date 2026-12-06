@@ -5,6 +5,14 @@ namespace VanhTran.PlatformSdk
 {
     public static partial class Platform
     {
+        /// <summary>C# ceilings sit just above the JS holds (75 s / 180 s), so a dead jslib cannot freeze the game either.</summary>
+        internal const float AdCeilingInterstitialSeconds = 90f;
+        internal const float AdCeilingRewardedSeconds = 200f;
+
+        /// <summary>Frame and delta sources of the watchdog, replaceable in tests.</summary>
+        internal static Func<Awaitable> NextFrame = () => Awaitable.NextFrameAsync();
+        internal static Func<float> FrameDelta = () => Time.unscaledDeltaTime;
+
         static bool s_adRunning;
 
         /// <summary>Outcome of the most recent ad request (None before the first). Shown, NotShown, or Undetermined when the portal cannot say.</summary>
@@ -50,22 +58,26 @@ namespace VanhTran.PlatformSdk
             }
 
             var pause = AdPause.Begin(PlatformSdkSettings.Current.pauseDuringAds);
-            PauseChanged?.Invoke(true);
-            MuteChanged?.Invoke(true);
-            var result = new AdResult(AdOutcome.NotShown, "error");
+            s_pause.SetAd(true);
+            s_mute.SetAd(true);
+            AdResult result;
             try
             {
-                result = await s_provider.ShowAdAsync(kind, placement ?? string.Empty);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[PlatformSdk] {kind} failed: {e}");
+                var gate = new AdGate();
+                RunProvider(gate, kind, placement ?? string.Empty);
+                if (!gate.Settled)
+                {
+                    Watchdog(gate, kind == AdKind.Rewarded ? AdCeilingRewardedSeconds : AdCeilingInterstitialSeconds, kind);
+                }
+
+                result = await gate.Source.Awaitable;
             }
             finally
             {
+                // Always runs: whatever the provider or JS does, time and audio come back.
                 pause.End();
-                MuteChanged?.Invoke(false);
-                PauseChanged?.Invoke(false);
+                s_mute.SetAd(false);
+                s_pause.SetAd(false);
                 if (resumeGameplay && s_gameplayActive)
                 {
                     s_provider.GameplayStart();
@@ -75,6 +87,51 @@ namespace VanhTran.PlatformSdk
             }
 
             return Record(kind, result);
+        }
+
+        sealed class AdGate
+        {
+            public readonly AwaitableCompletionSource<AdResult> Source = new AwaitableCompletionSource<AdResult>();
+            public bool Settled { get; private set; }
+
+            public bool TrySet(AdResult result)
+            {
+                if (Settled)
+                {
+                    return false;
+                }
+
+                Settled = true;
+                Source.SetResult(result);
+                return true;
+            }
+        }
+
+        static async void RunProvider(AdGate gate, AdKind kind, string placement)
+        {
+            try
+            {
+                gate.TrySet(await s_provider.ShowAdAsync(kind, placement));
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[PlatformSdk] {kind} failed: {e}");
+                gate.TrySet(new AdResult(AdOutcome.NotShown, "error"));
+            }
+        }
+
+        static async void Watchdog(AdGate gate, float ceilingSeconds, AdKind kind)
+        {
+            var waited = 0f;
+            while (!gate.Settled)
+            {
+                await NextFrame();
+                waited += FrameDelta();
+                if (waited >= ceilingSeconds && gate.TrySet(new AdResult(AdOutcome.Undetermined, "timeout")))
+                {
+                    Debug.LogError($"[PlatformSdk] {kind} gave no answer within {ceilingSeconds:0} s; releasing time, audio and pause.");
+                }
+            }
         }
 
         static bool Record(AdKind kind, AdResult result)

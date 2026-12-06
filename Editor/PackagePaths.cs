@@ -31,6 +31,8 @@ namespace VanhTran.PlatformSdk.Editor
 
         public static string AdapterFile(string portalId) => Path.Combine(WebDir, "adapters", $"adapter-{portalId}.js");
 
+        public static string StorageFile => Path.Combine(WebDir, "psdk-storage.js");
+
         public static string CoreFile => Path.Combine(WebDir, "psdk-core.js");
 
         public static string TemplateFile => Path.Combine(WebDir, "template", "index.html");

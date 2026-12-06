@@ -23,12 +23,6 @@ namespace VanhTran.PlatformSdk
         static bool s_gameplayActive;
         static readonly List<AwaitableCompletionSource> s_initWaiters = new List<AwaitableCompletionSource>();
 
-        /// <summary>Raised on the main thread when the game should pause (ad running, tab hidden).</summary>
-        public static event Action<bool> PauseChanged;
-
-        /// <summary>Raised on the main thread when audio should be muted (ad running, portal setting).</summary>
-        public static event Action<bool> MuteChanged;
-
         public static PlatformInfo Info => s_info;
 
         public static bool Supports(PlatformFeature feature) => feature != PlatformFeature.None && (s_info.Features & feature) == feature;
@@ -57,6 +51,7 @@ namespace VanhTran.PlatformSdk
             s_provider ??= CreateProvider();
             s_provider.PauseRequested += OnPauseRequested;
             s_provider.MuteRequested += OnMuteRequested;
+            s_provider.FeaturesChanged += OnFeaturesChanged;
             try
             {
                 s_info = (await s_provider.InitAsync()).WithInitialized();
@@ -136,9 +131,14 @@ namespace VanhTran.PlatformSdk
 #endif
         }
 
-        static void OnPauseRequested(bool paused) => PauseChanged?.Invoke(paused);
+        static void OnPauseRequested(bool paused) => s_pause.SetPortal(paused);
 
-        static void OnMuteRequested(bool muted) => MuteChanged?.Invoke(muted);
+        static void OnMuteRequested(bool muted) => s_mute.SetPortal(muted);
+
+        static void OnFeaturesChanged(PlatformFeature features)
+        {
+            s_info = new PlatformInfo(s_info.Id, features, s_info.Language, s_info.IsMobile, s_info.IsInitialized);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void ResetState()
@@ -147,6 +147,7 @@ namespace VanhTran.PlatformSdk
             {
                 s_provider.PauseRequested -= OnPauseRequested;
                 s_provider.MuteRequested -= OnMuteRequested;
+                s_provider.FeaturesChanged -= OnFeaturesChanged;
             }
 
             s_provider = null;
@@ -157,8 +158,12 @@ namespace VanhTran.PlatformSdk
             LastAdOutcome = AdOutcome.None;
             LastAdReason = string.Empty;
             s_initWaiters.Clear();
-            PauseChanged = null;
-            MuteChanged = null;
+            s_pauseChanged = null;
+            s_muteChanged = null;
+            s_pause.Reset();
+            s_mute.Reset();
+            NextFrame = () => Awaitable.NextFrameAsync();
+            FrameDelta = () => Time.unscaledDeltaTime;
         }
 
         /// <summary>Test seam: replaces the provider. Call before InitAsync.</summary>

@@ -30,6 +30,11 @@ namespace VanhTran.PlatformSdk.Editor
         /// <summary>Inline JavaScript that must run before the portal SDK tag (GamePix config).</summary>
         public string headPrelude;
         public bool forbidSpacesInNames;
+        /// <summary>True: the SDK tag is synchronous (it blocks the page, so sdkSyncReason must say why). Default is async, so the Unity download starts at once.</summary>
+        public bool sdkSync;
+        public string sdkSyncReason;
+        /// <summary>The build must use Name Files As Hashes (Poki).</summary>
+        public bool requireHashedNames;
     }
 
     [Serializable]

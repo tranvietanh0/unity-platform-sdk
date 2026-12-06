@@ -49,9 +49,12 @@ namespace VanhTran.PlatformSdk.Editor
 
             if (profile.sdkTag && !string.IsNullOrEmpty(profile.sdkUrl))
             {
-                head.AppendLine($"<script src=\"{profile.sdkUrl}\"></script>");
+                // Async by default so the Unity download is not held back; adapters wait for the global. A portal
+                // that needs ordering says so (sdkSync + sdkSyncReason in portals.json).
+                head.AppendLine($"<script src=\"{profile.sdkUrl}\"{(profile.sdkSync ? string.Empty : " async")}></script>");
             }
 
+            head.AppendLine("<script src=\"psdk-storage.js\"></script>");
             head.AppendLine("<script src=\"psdk-core.js\"></script>");
             head.AppendLine($"<script src=\"adapter-{profile.id}.js\"></script>");
             head.AppendLine("<script>PSDK.init().catch(function (e) { console.error('[PSDK] init failed', e); });</script>");

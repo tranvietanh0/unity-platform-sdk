@@ -19,6 +19,7 @@ namespace VanhTran.PlatformSdk
         // The editor provider never raises these; the events exist to satisfy the seam.
         public event Action<bool> PauseRequested { add { } remove { } }
         public event Action<bool> MuteRequested { add { } remove { } }
+        public event Action<PlatformFeature> FeaturesChanged { add { } remove { } }
 
         public async Awaitable<PlatformInfo> InitAsync()
         {

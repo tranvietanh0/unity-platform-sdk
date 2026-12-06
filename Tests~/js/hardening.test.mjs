@@ -31,8 +31,8 @@ test('init of every adapter is invoked exactly once, even when PSDK.init is call
   }
 });
 
-test('ad safety timeout: an SDK that never calls back releases the game (adMaxHoldMs)', async () => {
-  const fe = fakeEnv({ portal: 'stub', adMaxHoldMs: 20 });
+test('ad safety timeout: an SDK that never calls back releases the game (adHoldRewardedMs)', { timeout: 3000 }, async () => {
+  const fe = fakeEnv({ portal: 'stub', adHoldRewardedMs: 20 });
   const psdk = createPsdk(fe.env);
   psdk.register({ id: 'stub', features: ['rewarded'], init: async () => ({}), rewarded: () => new Promise(() => {}) });
   await psdk.init();
@@ -48,7 +48,7 @@ test('poki: storage over the 1 MB limit logs an error instead of silently stoppi
   b.psdk.callSync('storageSet', { key: 'big', value: 'x'.repeat(1024 * 1024 + 10) });
   await b.psdk.flush();
   assert.equal(b.logs.error.length, 1);
-  assert.match(String(b.logs.error[0][0]), /over the 1048576 byte limit/);
+  assert.match(String(b.logs.error[0][0]), /over the 1048576 byte portal limit/);
   assert.equal(b.storage.getItem('psdk:big').length, 1024 * 1024 + 10, 'still written');
 });
 

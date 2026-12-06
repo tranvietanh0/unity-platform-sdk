@@ -13,17 +13,9 @@
     #psdk-fill { width: 0; height: 100%; background: #fff; }
     #psdk-error { display: none; color: #fff; font: 14px sans-serif; text-align: center; margin-top: 12px; }
   </style>
-</head>
-<body>
-  <canvas id="unity-canvas" tabindex="-1"></canvas>
-  <div id="psdk-loading">
-    <div id="psdk-bar"><div id="psdk-fill"></div></div>
-    <div id="psdk-error"></div>
-  </div>
   <script>
     (function () {
       var buildUrl = "Build";
-      var canvas = document.getElementById("unity-canvas");
       var config = {
         dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
         frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
@@ -42,28 +34,43 @@
         productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
       };
-      var fill = document.getElementById("psdk-fill");
-
-      function fail(message) {
-        var box = document.getElementById("psdk-error");
-        box.textContent = message;
-        box.style.display = "block";
-        console.error("[PSDK] " + message);
+      function dom(id) { return document.getElementById(id); }
+      function whenReady(fn) {
+        if (document.readyState !== "loading") fn(); else document.addEventListener("DOMContentLoaded", fn);
       }
 
+      function fail(message) {
+        console.error("[PSDK] " + message);
+        whenReady(function () {
+          var box = dom("psdk-error");
+          box.textContent = message;
+          box.style.display = "block";
+        });
+      }
+
+      // Started from the head: the loader download begins at once, parallel to the portal SDK and the page parse.
       var script = document.createElement("script");
       script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
       script.onerror = function () { fail("Failed to load the game."); };
       script.onload = function () {
-        createUnityInstance(canvas, config, function (progress) {
-          fill.style.width = (progress * 100) + "%";
-          if (window.PSDK) window.PSDK.loadingProgress(progress);
-        }).then(function () {
-          document.getElementById("psdk-loading").style.display = "none";
-        }).catch(function (e) { fail(String((e && e.message) || e)); });
+        whenReady(function () {
+          createUnityInstance(dom("unity-canvas"), config, function (progress) {
+            dom("psdk-fill").style.width = (progress * 100) + "%";
+            if (window.PSDK) window.PSDK.loadingProgress(progress);
+          }).then(function () {
+            dom("psdk-loading").style.display = "none";
+          }).catch(function (e) { fail(String((e && e.message) || e)); });
+        });
       };
-      document.body.appendChild(script);
+      document.head.appendChild(script);
     })();
   </script>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="psdk-loading">
+    <div id="psdk-bar"><div id="psdk-fill"></div></div>
+    <div id="psdk-error"></div>
+  </div>
 </body>
 </html>

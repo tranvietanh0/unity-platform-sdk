@@ -32,7 +32,7 @@ namespace VanhTran.PlatformSdk.Editor
         }
 
         [MenuItem(Root + "Install WebGL Template", priority = 41)]
-        static void InstallTemplate() => WebTemplateInstaller.EnsureInstalled();
+        static void InstallTemplate() => WebTemplateInstaller.EnsureInstalled(true);
 
         static void RunAndReport(BuildRequest request)
         {

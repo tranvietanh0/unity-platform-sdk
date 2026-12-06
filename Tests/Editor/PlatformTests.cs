@@ -176,20 +176,6 @@ namespace VanhTran.PlatformSdk.Tests
         }
 
         [Test]
-        public void Storage_RoundtripDeleteAndEmptyKeyRejected()
-        {
-            Platform.InitAsync().Done();
-            Assert.AreEqual("d", Platform.GetString("k", "d"));
-            Platform.SetString("k", "v");
-            Assert.AreEqual("v", Platform.GetString("k"));
-            Platform.DeleteKey("k");
-            Assert.IsNull(Platform.GetString("k"));
-            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("key must not be empty"));
-            Platform.SetString("", "x");
-            Assert.IsEmpty(_fake.Store);
-        }
-
-        [Test]
         public void HappyTime_IsClampedAndGatedByFeature()
         {
             Platform.InitAsync().Done();

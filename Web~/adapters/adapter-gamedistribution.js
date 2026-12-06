@@ -39,7 +39,8 @@
       },
       // UNVERIFIED: showAd() resolve payload is undocumented. A resolved interstitial counts as shown, a rejection as not.
       interstitial: function () {
-        return g.gdsdk.showAd().then(function () { return { outcome: 'shown' }; }, function (e) { ctx.log.warn('[PSDK] GD interstitial failed', e); return { outcome: 'notShown', reason: 'error' }; });
+        return g.gdsdk.showAd().// "Ad process done" is not an impression (docs), so a resolve is undetermined.
+        then(function () { return { outcome: 'undetermined', reason: 'noImpressionSignal' }; }, function (e) { ctx.log.warn('[PSDK] GD interstitial failed', e); return { outcome: 'notShown', reason: 'error' }; });
       },
       // Reward only when SDK_REWARDED_WATCH_COMPLETE arrived (wiki Rewarded-Ads: "don't give reward" on catch).
       rewarded: function () {

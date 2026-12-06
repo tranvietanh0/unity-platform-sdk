@@ -25,28 +25,39 @@
       return new Promise(function (resolve) {
         current = { kind: kind, rewarded: false, resolve: resolve };
         var ad = g.bridge.advertisement;
-        var p = kind === 'rewarded' ? ad.showRewarded(placement || undefined) : ad.showInterstitial(placement || undefined);
-        // UNVERIFIED: the return value of show*() is not documented; a rejected promise is treated as a failed ad.
-        if (p && typeof p.catch === 'function') p.catch(function () { onAdState(kind, 'failed'); });
+        try {
+          var p = kind === 'rewarded' ? ad.showRewarded(placement || undefined) : ad.showInterstitial(placement || undefined);
+          // UNVERIFIED: the return value of show*() is not documented; a rejected promise is treated as a failed ad.
+          if (p && typeof p.catch === 'function') p.catch(function () { onAdState(kind, 'failed'); });
+        } catch (e) {
+          ctx.log.error('[PSDK] Playgama show' + kind + ' threw', e);
+          current = null;
+          resolve({ outcome: 'notShown', reason: 'error' });
+        }
       });
     }
 
-    function message(name) { g.bridge.platform.sendMessage(name); }
+    // A repeated game_ready is a rejected promise (docs): logged, never unhandled.
+    function message(name) {
+      return Promise.resolve(g.bridge.platform.sendMessage(name)).catch(function (e) { ctx.log.warn('[PSDK] Playgama message ' + name + ' rejected', e); });
+    }
 
     return {
       id: 'playgama',
       features: ['interstitial', 'rewarded', 'cloudSave'],
       init: function (c) {
         ctx = c;
-        if (!g.bridge) throw new Error('Playgama bridge global missing');
-        var b = g.bridge;
-        return b.initialize().then(function () {
+        // Bridge is the one portal SDK loaded synchronously (docs: first in head); waiting is harmless.
+        return ctx.waitFor(function () { return g.bridge; }).then(function () { return g.bridge.initialize(); }).then(function () {
+          var b = g.bridge;
           var ev = b.EVENT_NAME;
           b.advertisement.on(ev.INTERSTITIAL_STATE_CHANGED, function (s) { onAdState('interstitial', s); });
           b.advertisement.on(ev.REWARDED_STATE_CHANGED, function (s) { onAdState('rewarded', s); });
           // UNVERIFIED: value semantics. PAUSE_STATE_CHANGED is assumed to carry isPaused, AUDIO_STATE_CHANGED isAudioEnabled.
           b.platform.on(ev.PAUSE_STATE_CHANGED, function (paused) { ctx.emit('pause', !!paused); });
           b.platform.on(ev.AUDIO_STATE_CHANGED, function (enabled) { ctx.emit('mute', !enabled); });
+          // Docs: start muted when the platform audio is off, then follow AUDIO_STATE_CHANGED.
+          if (b.platform.isAudioEnabled === false) ctx.emit('mute', true);
           var device = b.device && b.device.type;
           return { language: b.platform.language, mobile: device === 'mobile' || device === 'tablet' };
         });

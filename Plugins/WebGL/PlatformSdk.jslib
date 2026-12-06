@@ -44,8 +44,16 @@ var PlatformSdkLib = {
 
   // Async call. Answers via resultCb(reqId, '{"ok":bool,"v":"<json text>","error":"..."}').
   PSDK_Call: function (reqId, methodPtr, argsPtr) {
-    var method = UTF8ToString(methodPtr);
-    var args = argsPtr ? JSON.parse(UTF8ToString(argsPtr)) : null;
+    var method, args;
+    try {
+      method = UTF8ToString(methodPtr);
+      args = argsPtr ? JSON.parse(UTF8ToString(argsPtr)) : null;
+    } catch (err) {
+      // Never leave the C# request pending: an unanswered ad request would keep the game paused.
+      console.error('[PSDK] bad arguments for ' + method, err);
+      PSDKBridge.dispatch(PSDKBridge.resultCb, reqId, JSON.stringify({ ok: false, error: 'bad arguments: ' + ((err && err.message) || err) }));
+      return;
+    }
     window.PSDK.call(method, args).then(function (value) {
       PSDKBridge.dispatch(PSDKBridge.resultCb, reqId, JSON.stringify({ ok: true, v: JSON.stringify(value === undefined ? null : value) }));
     }, function (err) {
@@ -56,9 +64,10 @@ var PlatformSdkLib = {
 
   // Sync call for storage/info. Returns a malloc'd string pointer or 0 (null).
   PSDK_CallSync: function (methodPtr, argsPtr) {
-    var method = UTF8ToString(methodPtr);
-    var args = argsPtr ? JSON.parse(UTF8ToString(argsPtr)) : null;
+    var method = '';
     try {
+      method = UTF8ToString(methodPtr);
+      var args = argsPtr ? JSON.parse(UTF8ToString(argsPtr)) : null;
       return PSDKBridge.allocString(window.PSDK.callSync(method, args));
     } catch (err) {
       console.error('[PSDK] callSync ' + method + ' failed', err);

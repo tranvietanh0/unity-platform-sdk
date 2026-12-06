@@ -47,6 +47,12 @@ namespace VanhTran.PlatformSdk
     }
 
     [Serializable]
+    internal sealed class FeaturesDto
+    {
+        public string[] features;
+    }
+
+    [Serializable]
     internal sealed class InfoDto
     {
         public string id;
