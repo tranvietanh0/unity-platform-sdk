@@ -68,3 +68,9 @@ The H5 release preset uses `ExplicitlyThrownExceptionsOnly`. Exception support `
 `catch` never runs. With the preset an explicit `throw` is catchable but a hardware fault (null dereference, index out of
 range, divide by zero) is not: never use `catch` to recover from those, validate inputs and check for null instead.
 The SDK itself only catches exceptions that code throws explicitly (provider and init failures).
+
+## Build Window and manifest (0.2.0)
+
+- Optimizing WebGL settings: add a row to `Editor/Optimize/OptimizeTable.cs` (one `OptimizeSetting.Of(...)` line; `Core` = the H5 preset / `-applyH5Preset`, `Extras` = Build Window only). Never set those settings in game code; two owners fight.
+- Build Window code (`Editor/Window`) must stay a view: logic goes to `OptimizeEngine`, `PortalChecklist`, `BuildService`; a test pins this.
+- Tooling reads `<out>/build-manifest.json` (schema in README) and `size-report.json`, never the Console log.

@@ -13,6 +13,16 @@ namespace VanhTran.PlatformSdk.Editor
         OverBudget = 5,
         UnknownPortal = 6,
         InvalidSettings = 7,
+        /// <summary>The user cancelled from the Build Window (never produced by the CLI).</summary>
+        Cancelled = 8,
+    }
+
+    /// <summary>Progress sink of a run. Step advances one unit and returns true when the user asked to cancel; the run stops at the next safe point.</summary>
+    internal interface IBuildProgress
+    {
+        void Begin(int totalSteps);
+
+        bool Step(string message);
     }
 
     internal sealed class BuildRequest
@@ -22,6 +32,7 @@ namespace VanhTran.PlatformSdk.Editor
         public bool PackageOnly;
         public bool ApplyPreset;
         public bool ListPortals;
+        public IBuildProgress Progress;
 
         /// <summary>Parses "-portals a,b|all -out dir [-packageOnly] [-applyH5Preset] [-listPortals]". Unknown arguments are ignored (Unity passes its own).</summary>
         public static bool TryParse(string[] args, out BuildRequest request, out string error)

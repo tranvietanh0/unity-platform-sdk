@@ -74,19 +74,32 @@ namespace VanhTran.PlatformSdk.Editor
 
             var outDir = Path.GetFullPath(request.OutDir);
             var plan = BuildPlanner.Plan(ids.Select(id => (id, BuildPlanner.Required(Profile(id), PortalSetting(settings, id)))));
+            request.Progress?.Begin((request.PackageOnly ? 0 : plan.Count) + ids.Count);
             if (!request.PackageOnly)
             {
                 WebTemplateInstaller.EnsureInstalled();
                 foreach (var mode in plan.Keys.OrderBy(k => k))
                 {
-                    if (!Build(mode, BuildDir(outDir, mode), NeedsHashedNames(plan[mode])))
+                    if (request.Progress != null && request.Progress.Step($"Unity WebGL build ({mode})"))
                     {
-                        return PlatformExitCode.BuildFailed;
+                        return PlatformExitCode.Cancelled;
+                    }
+
+                    try
+                    {
+                        if (!Build(mode, BuildDir(outDir, mode), NeedsHashedNames(plan[mode])))
+                        {
+                            return PlatformExitCode.BuildFailed;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return PlatformExitCode.Cancelled; // the user cancelled in Unity's own build dialog
                     }
                 }
             }
 
-            return PackageAll(plan, ids, outDir, settings, PlayerSettings.productName, PlayerSettings.bundleVersion);
+            return PackageAll(plan, ids, outDir, settings, PlayerSettings.productName, PlayerSettings.bundleVersion, request.Progress);
         }
 
         /// <summary>True when any portal of a build group requires Name Files As Hashes (Poki).</summary>
@@ -124,6 +137,11 @@ namespace VanhTran.PlatformSdk.Editor
                     targetGroup = BuildTargetGroup.WebGL,
                     options = BuildOptions.None,
                 });
+                if (report.summary.result == BuildResult.Cancelled)
+                {
+                    throw new OperationCanceledException();
+                }
+
                 if (report.summary.result != BuildResult.Succeeded)
                 {
                     Debug.LogError($"[PlatformSdk] Unity build {report.summary.result}: {report.summary.totalErrors} error(s).");

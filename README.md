@@ -11,7 +11,7 @@ Package `com.vanhtran.platform-sdk`, Unity 6000.3+, namespace `VanhTran.Platform
 `Packages/manifest.json`:
 
 ```json
-"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.1.0"
+"com.vanhtran.platform-sdk": "https://github.com/tranvietanh0/unity-platform-sdk.git#v0.2.0"
 ```
 
 ## Quick start (the whole API)
@@ -79,6 +79,33 @@ Local ad testing: GameDistribution shows no ads off-portal; open the page with `
 
 Portal facts live in `Web~/portals.json` (single source of truth for the packager).
 
+## Build Window
+
+`Tools/Platform SDK/Build Window` is the in-Editor front end of the pipeline below; it adds no pipeline of its own.
+
+1. **Max WebGL optimize**: the badge reads "Optimized" or "N settings differ" (live). The list shows every setting that would change (current -> target, and why). `Apply` asks once, saves the previous values to
+   `Library/PlatformSdk/optimize-snapshot.json` (never committed) and applies them; `Revert` restores exactly those values (applying again keeps the ORIGINAL values). The table is `Editor/Optimize/OptimizeTable.cs`:
+   its `Core` rows are the H5 release preset, `Extras` only run from the window.
+2. **Portals**: one row per `portals.json` entry (enable, compression override, `gameId`), with the same validation the CLI uses shown inline; Build is disabled while an enabled portal is not fit to ship.
+3. **Build & Package**: runs `PlatformBuild.Run` with a progress bar. Cancel stops at the next step (between Unity builds and between portals; the Unity build's own dialog cancels a build in flight), restores Player Settings and still writes the size report and manifest.
+   The table is read from `size-report.json`: portal, compression, initial MB, zip MB, budget, gate. Per row: open the zip, copy its path; plus "Open dist folder".
+
+### build-manifest.json (schema 1)
+
+Written to `<out>/build-manifest.json` by every package run (window or CLI), including failed, over-budget and cancelled ones, so a reader never sees a stale file after a run reached packaging.
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | `1`; bumped only on a breaking change |
+| `game`, `version` | `PlayerSettings.productName`, `bundleVersion` |
+| `sdkVersion`, `unityVersion` | package version, `Application.unityVersion` |
+| `commit` | `git rev-parse HEAD` of the project, `""` when not a git repo or git is missing |
+| `timestampUtc` | `yyyy-MM-ddTHH:mm:ssZ` |
+| `outDir` | absolute output folder |
+| `exitCode`, `result` | `PlatformExitCode` value and name (`Ok`, `OverBudget`, `Cancelled`, ...) |
+| `passed` | `true` only when `result` is `Ok` and every portal passed its gate |
+| `portals[]` | `portal`, `compression` (`Disabled`/`Gzip`/`Brotli`, the Unity build it was packaged from), `initialBytes`, `totalBytes`, `zipBytes` (0 when no zip), `budgetBytes` (0 = none), `passed`, `message` (why it failed), `zip` (path relative to `outDir`, forward slashes; `""` when none) |
+
 ## Build and package
 
 1. Open `Tools/Platform SDK/Select Settings`: enable portals, set `gameId` where required.
@@ -103,7 +130,7 @@ Unity -batchmode -nographics -projectPath <p> -buildTarget WebGL \
 and writes `dist/portals.json`, so tooling never hard-codes the portal list. Each package run writes `dist/size-report.json` (per portal: initial and total bytes,
 budget, pass/fail, zip path, per-file raw/gzip/brotli) and logs it as one `PSDK_SIZE_REPORT <json>` line. The only budget setting is `maxInitialMB`.
 
-Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal, `7` invalid portal settings.
+Exit codes: `0` ok, `2` bad arguments, `3` Unity build failed, `4` packaging failed, `5` over budget, `6` unknown/no portal, `7` invalid portal settings, `8` cancelled (Build Window only).
 
 Compression is chosen per portal (table above): one Unity build per distinct mode, at most two for the
 current catalog, reused by every portal sharing the mode. The Brotli build must be served with
